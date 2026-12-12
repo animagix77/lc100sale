@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {DrivePhysics,RAPIER} from './physics.mjs';
+import {waterVelocity} from './fording.mjs';
+import {VEHICLE_SETUP} from './vehicle-spec.mjs';
 import {waterSurfaceHeight,riverWakeOffset,coastalWaterHeight,coastalWakeOffset,oceanHeight,RIVER_WAKE_LIMITS,COASTAL_WAKE_LIMITS} from './ocean-height.mjs';
 import {riverZ,riverWidth,riverProfile,riverHeight,riverLevel,waterExists} from './expedition.mjs';
 import {baseHeight} from './terrain.mjs';
@@ -60,6 +62,72 @@ const x=248,z=riverZ(x)+riverWidth(x)+1;
 assert.equal(waterSurfaceHeight(x,z,0),-Infinity,'Bank outside the physical shoreline has no invisible river');
 console.log('Water contact: coherent wet threshold, exposed rock, dry depressions, world rebasing and bounded buoyancy/drag passed.');
 
+// An axle, one side or a single corner can enter first. Use a real rigid
+// body to check that the corresponding torque goes into the suspension.
+const hull=await DrivePhysics.create(),cx=248,cz=riverZ(cx),probes=hull.fording.probes;
+function loadAt(height,{speed=0,vertical=0,roll=0,flow=0}={}){
+ hull.reset(cx,cz,0);
+ hull.rb.setTranslation({x:cx-hull.origin.x,y:1,z:cz-hull.origin.z},true);
+ hull.rb.setRotation({x:0,y:0,z:Math.sin(roll/2),w:Math.cos(roll/2)},true);
+ hull.rb.setLinvel({x:0,y:vertical,z:-speed},true);
+ hull.waterFlow={sample(x,z,out){out.x=flow;out.z=0;return out}};
+ hull.waterHeight=height;hull.step(dt,{});
+ return {force:hull.rb.userForce(),torque:hull.rb.userTorque()};
+}
+const flat=()=>.80,front=loadAt((x,z)=>z<cz-1?.8:-Infinity);
+assert.deepEqual(probes.map(q=>q.active),[true,true,false,false,false,false]);
+assert(front.torque.x>5000&&Math.abs(front.torque.z)<.1,'Only the leading axle lifts at the bank');
+assert(loadAt((x,z)=>z>cz+1?.8:-Infinity).torque.x< -5000,'The rear can enter first in reverse');
+assert(loadAt((x,z)=>x>cx?.8:-Infinity).torque.z>2000,'Water lifts the submerged side');
+assert(loadAt(flat,{roll:.24}).torque.z<0&&loadAt(flat,{roll:-.24}).torque.z>0,'Hydrostatic roll is restoring');
+assert(loadAt(flat,{vertical:-1}).force.y>loadAt(flat,{vertical:1}).force.y,'Submerged damping opposes heave');
+const crawl=loadAt(flat,{speed:1.5}),fast=loadAt(flat,{speed:10}),backward=loadAt(flat,{speed:-10});
+assert(fast.force.z>crawl.force.z*5&&Math.abs(fast.force.z+backward.force.z)<1,'Bumper load opposes both travel directions');
+assert.equal(loadAt(flat).force.x,0,'No still-water side force');
+assert(loadAt(flat,{flow:1.2}).force.x>0&&loadAt(flat,{flow:-1.2}).force.x<0,'A local eddy can reverse the downstream load');
+const stream=waterVelocity(cx,cz);assert(stream.x<0&&Math.abs(stream.z/stream.x-.25*Math.cos((cx-140)*.025))<1e-6);
+assert.deepEqual(waterVelocity(110,300),{x:0,z:0});
+const baseline=loadAt(flat,{speed:6,flow:1.2}),pose=probes.map(q=>[q.x,q.z]);
+hull.rebase(128,-256);
+const rebased=loadAt(flat,{speed:6,flow:1.2});
+assert(probes.every((q,i)=>Math.hypot(q.x-pose[i][0],q.z-pose[i][1])<.001),'Displacement stays at the world-space bow');
+for(const axis of ['x','y','z']){
+ assert(Math.abs(baseline.force[axis]-rebased.force[axis])<1);
+ assert(Math.abs(baseline.torque[axis]-rebased.torque[axis])<1);
+}
+hull.reset(100,300,0);let calls=0;hull.waterHeight=()=>{calls++;return -Infinity};hull.step(dt,{});
+assert.equal(probes,hull.fording.probes);assert(probes.every(q=>!q.active&&q.depth===0));assert(calls<=5,'No additional on-land water sampling');
+hull.dispose();
+
+// Fast, sudden immersion with all tyres supported must not vault the truck
+// over the bumper. Repeat in reverse and with double the physics timestep.
+async function entry(direction,step,level){
+ const truck=await DrivePhysics.create(),start=300;
+ truck.world.createCollider(RAPIER.ColliderDesc.cuboid(30,.1,140).setTranslation(100,-.1,start));
+ truck.reset(100,start,0);truck.waterHeight=(x,z)=>(start-z)*direction>4?level:-Infinity;
+ for(let i=0;i<2/step;i++)truck.step(step,{brake:true});
+ const speed=direction*22.352;
+ truck.rb.setLinvel({x:0,y:0,z:-speed},true);
+ for(const tyre of truck.tyres)tyre.omega=speed/VEHICLE_SETUP.rollingRadius;
+ let maxLift=0,minUp=1,engaged=false;
+ const initial=truck.position().y;
+ for(let i=0;i<1.1/step;i++){
+  truck.step(step,{});
+  const q=truck.rb.rotation();
+  maxLift=Math.max(maxLift,truck.position().y-initial);
+  minUp=Math.min(minUp,1-2*(q.x*q.x+q.z*q.z));
+  engaged||=truck.fording.wetProbes>0;
+ }
+ const result={speed:Math.abs(truck.speed),maxLift,minUp,engaged};truck.dispose();return result;
+}
+for(const direction of [-1,1]){
+ const dryRun=await entry(direction,dt,-Infinity),a=await entry(direction,dt,.52),b=await entry(direction,dt*2,.52);
+ assert(a.engaged&&b.engaged&&!dryRun.engaged);
+ assert(Math.abs(a.speed-b.speed)<.5&&dryRun.speed-a.speed>2,'Water adds repeatable resistance above normal coasting');
+ for(const result of [a,b])assert(result.maxLift<.35&&result.minUp>.90,'High-speed immersion must remain stable');
+ console.log('50 mph ford',direction,{dry:dryRun.speed,...a,speedAt60Hz:b.speed});
+}
+console.log('Hull loads, pressure centres, heave, current reversal, origin rebases and high-speed forward/reverse entry passed.');
 
 // A single shoreline domain serves traction, audio, effects, and sampling,
 // including the millimetre-deep fringe and the tapering upstream spring.

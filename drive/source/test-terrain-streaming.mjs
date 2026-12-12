@@ -49,4 +49,20 @@ physics.world.step();const shiftedY=field.height(576,-550),shiftedHit=physics.wo
 assert(shiftedHit&&Math.abs(shiftedHit.timeOfImpact-3)<.03,'Jobs completed after rebasing create aligned colliders');
 const sorted=timings.toSorted((a,b)=>a-b);console.log({initialMs:initial,streamMedianMs:sorted[Math.floor(sorted.length*.5)],streamP95Ms:sorted[Math.floor(sorted.length*.95)],streamMaxMs:sorted.at(-1),rebaseMs:rebaseTime,tiles:view.tiles.size,cached:view.cache.size});
 view.dispose();assert.equal(view.cache.size+view.tiles.size+view.pending.size,0);assert.equal(scene.children.length,0,'Disposal releases active and prefetched terrain');physics.dispose();
+// The shipping start screen uses the smaller initial grid. There must be
+// collision under all four tyres even if the driver skips the cinematic.
+const freshField=new SandField(),freshPhysics=await DrivePhysics.create(freshField);
+const fresh=new TerrainView(scene,freshPhysics,freshField,{streamSpawn:true});
+fresh.prepareSpawn(-14,0);assert.equal(fresh.tiles.size,9);
+const firstGrid=fresh.far.geometry.userData.grid;
+assert.equal(firstGrid.size,544);assert.equal(firstGrid.size/firstGrid.n,4);
+assert(fresh.farJob&&fresh.pending.size);
+freshPhysics.world.step();
+for(const x of [-15,-13])for(const z of [-1.5,1.5]){
+ const y=freshField.height(x,z),hit=freshPhysics.world.castRay(new RAPIER.Ray({x,y:y+3,z},{x:0,y:-1,z:0}),5,true);
+ assert(hit&&Math.abs(hit.timeOfImpact-3)<.06,'Launch has aligned terrain on both sides of the tile boundary');
+}
+for(let i=0;i<1200&&(fresh.farJob||fresh.pending.size);i++)fresh.update(-14,0);
+assert.equal(fresh.pending.size,0);assert.equal(fresh.tiles.size,25);assert.equal(fresh.far.geometry.userData.grid.size,1184);
+fresh.dispose();freshPhysics.dispose();assert.equal(scene.children.length,0);
 console.log('Terrain prefetch, bounded streaming, far holes, cached ruts and origin rebasing checks passed');

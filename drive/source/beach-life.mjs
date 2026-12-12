@@ -3,7 +3,7 @@ import {rockFormationMask} from './rock-placement.mjs';
 import {riverStoneGeometry} from './river-stone-geometry.mjs';
 import {woodlandTrunkGeometry} from './woodland-trunk.mjs';
 import {woodlandLeafCards} from './woodland-leaf-cards.mjs';
-import {canyonRockMask} from './canyon.mjs';
+import {CANYON,canyonRockMask,canyonFirmness} from './canyon.mjs';
 import {inRoadsideClearing as roadsideClearing} from './roadside-spots.mjs';
 import {sceneryFade,stageSceneryArrival,syncSceneryFade,disposeSceneryFade} from './scenery-fade.mjs';
 import {GrassTracks} from './grass-tracks.mjs';
@@ -135,7 +135,7 @@ export class BeachLife{
   const flex=height.mul(bladeHeight).mul(.49).mul(standing);
   grassMat.positionNode=positionLocal.add(contact).add(breezeOffset(this.time,phase,this.windStrength,flex));
   const capacity=mobile?14000:22000;
-  this.tracks=new GrassTracks();this.grassData=[];
+  this.tracks=new GrassTracks();this.grassData=[];this.brushedTuft={};
   this.bendAttribute=new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
   geometry.setAttribute('grassBend',this.bendAttribute);
   geometry.setAttribute('windPhase',new THREE.InstancedBufferAttribute(new Float32Array(capacity),1));
@@ -321,12 +321,18 @@ export class BeachLife{
    if((ix&15)===0)yield;
    const x=(ix+rand(ix,iz)*.7)*spacing,z=(iz+rand(iz,ix)*.7)*spacing;
    if(Math.hypot(x-centerX,z-centerZ)>76||gi>=this.grass.instanceMatrix.count)continue;
-   const place=remembered(this.placementCaches.grass,`g${ix},${iz}`,()=>{if(inRoadsideClearing(x,z)||canyonRockMask(x,z)>.08)return null;const surface=surfaceAt(x,z);if(surface.grass<.30||surface.riverApproach>.18||riverMask(x,z)>.05)return null;if(rockFormationMask(x,z)>.4)return null;const clearance=routeSample(x,z).distance;return {y:baseHeight(x,z),riparian:riverGreenery(x,z)>.3,trail:clearance<4.5,clearance,patch:smooth(.23,.70,noise(x*.052,z*.052))}},40000);if(!place||rand(ix+97,iz)>.30+place.patch*.70)continue;
+   const place=remembered(this.placementCaches.grass,`g${ix},${iz}`,()=>{if(inRoadsideClearing(x,z)||canyonRockMask(x,z)>.08)return null;const surface=surfaceAt(x,z);if(surface.grass<.30||surface.riverApproach>.18||riverMask(x,z)>.05)return null;if(rockFormationMask(x,z)>.4)return null;const clearance=routeSample(x,z).distance;
+    // Traffic scours an irregular bare line up to both timber landings.
+    // Low, sparse verge growth gives way to clumps beyond the packed ground.
+    const landing=canyonFirmness(x,z);
+    if(landing>.45&&Math.min(clearance,Math.abs(x-CANYON.x))<2.7+noise(x*.21,z*.18)*.95)return null;
+    return {landing,y:baseHeight(x,z),riparian:riverGreenery(x,z)>.3,trail:clearance<4.5,clearance,patch:smooth(.23,.70,noise(x*.052,z*.052))}},40000);if(!place||rand(ix+97,iz)>.30+place.patch*.70)continue;
    d.position.set(x-origin.x,place.y-.035,z-origin.z);d.rotation.set(0,rand(ix+5,iz)*6.28,0);const {riparian,trail,patch,clearance}=place;
    // Dense broad tussocks in damp patches, short scattered grasses between them.
    // Vary footprint and height independently instead of a uniform grass carpet.
    const broad=(trail?1.0:1.05+patch*1.65)*(.85+rand(ix+9,iz)*.3),spread=riparian?Math.min(broad,Math.max(1,(clearance-3.1)/.85)):broad,height=riparian?(trail?.23:.40+patch*.62)+rand(ix,iz+2)*.26:.68+patch*1.13+rand(ix,iz+2)*.38;
-   d.scale.set(spread,height,spread*(.85+rand(ix+10,iz)*.3));d.updateMatrix();this.grass.setMatrixAt(gi,d.matrix);
+   const verge=1-(place.landing||0)*.64;
+   d.scale.set(spread*verge,height*verge,spread*verge*(.85+rand(ix+10,iz)*.3));d.updateMatrix();this.grass.setMatrixAt(gi,d.matrix);
    c.copy(plantTint[riparian?'#395e3d':'#647749']).lerp(plantTint[riparian?'#94a664':'#b4aa70'],patch*.35+rand(ix,iz+4)*.5);this.grass.setColorAt(gi,c);this.grass.geometry.attributes.windPhase.setX(gi,foliagePhase(x,z));this.grass.geometry.attributes.grassScaleY.setX(gi,d.scale.y);
    this._grass(gi,x,z);this.bendAttribute.setXYZ(gi,0,0,0);gi++;
   }
@@ -336,7 +342,14 @@ export class BeachLife{
  update(p,time,origin,weather={wind:8},heading=0,refresh=true){
   if(refresh)this.refresh(p,origin);this.fadeAnchor.value.set(p.x-origin.x,p.z-origin.z);this.time.value=this.reduced?0:time;this.windStrength.value=this.reduced?0:grassWindStrength(time,weather.wind);
   const dt=Math.min(.1,Math.max(0,time-(this.lastGrassTime??time)));this.lastGrassTime=time;
+  const previous=this.tracks.previous;
   this.tracks.update(p,time,heading);
+  // The stamp that actually folds standing grass is also a wildlife cue.
+  // Ignore stationary wheels, teleports and old tracks restored by streaming.
+  const travel=previous&&previous!==this.tracks.previous?Math.hypot(p.x-previous.x,p.z-previous.z):0;
+  const brushing=!this.reduced&&travel>.06&&travel<4;
+  const scales=this.grass.geometry.attributes.grassScaleY.array;
+  let pressed=-1,tallest=1.37; // tallest blade is .734 m before instance scaling
   const k=1-Math.exp(-dt*28),indices=this._bendIndices??=new Set();indices.clear();
   const cx=Math.floor(p.x/8),cz=Math.floor(p.z/8);
   for(let z=cz-1;z<=cz+1;z++)for(let x=cx-1;x<=cx+1;x++)for(const i of this.grassBuckets?.get(`${x},${z}`)??[])indices.add(i);
@@ -346,6 +359,9 @@ export class BeachLife{
   let dirty=false;this.bendAttribute.clearUpdateRanges();if(this._bendFullUpload&&this.grass.count)this.bendAttribute.addUpdateRange(0,this.grass.count*3);
   for(const i of indices){
    const g=this.grassData[i],track=this.tracks.sample(g.x,g.z,time),bx=track.dx*1.12,bz=track.dz*1.12;
+   if(brushing&&!g.fresh&&g.by<.2&&track.amount>.34&&scales[i]>=tallest&&Math.hypot(g.x-p.x,g.z-p.z)<3.2){
+    pressed=i;tallest=scales[i];
+   }
    const blend=g.fresh?1:Math.hypot(g.x-p.x,g.z-p.z)>12?1:k;g.fresh=false;
    const nx=g.bx+(bx-g.bx)*blend,nz=g.bz+(bz-g.bz)*blend,ny=g.by+(track.amount-g.by)*blend;
    if(Math.abs(nx-g.bx)+Math.abs(nz-g.bz)+Math.abs(ny-g.by)<.0001)continue;
@@ -358,6 +374,10 @@ export class BeachLife{
    boat.id=id;boat.x=x;boat.z=z;const h=oceanHeight(x,z,time),front=oceanHeight(x,z-4,time),back=oceanHeight(x,z+4,time);
    boat.mesh.position.set(x-origin.x,h-.13,z-origin.z);boat.mesh.rotation.set(this.reduced?0:(back-front)*.08,Math.PI*.22+Math.sin(id*3.7)*.4,this.reduced?0:Math.sin(time*.7+id)*.025);boat.mesh.scale.setScalar(.85+rand(id,31)*.45);
   }
+  if(pressed<0)return null;
+  const tuft=this.grassData[pressed],direction=this.tracks.direction;
+  return Object.assign(this.brushedTuft,{x:tuft.x,z:tuft.z,y:this.grass.instanceMatrix.array[pressed*16+13],
+   height:tallest*.734,dx:direction.x,dz:direction.z});
  }
  dispose(){for(const cache of Object.values(this.placementCaches)){cache.clear();if(cache.fifo)cache.fifo.length=0;cache.cursor=0;}this._pending=null;this._staging=null;this._previousGrass=null;this.grassData=[];this.grassBuckets?.clear();this._bendIndices?.clear();this.tracks.clear();for(const mesh of [this.grass,this.logs,this.wrack,this.rocks,this.trunks,this.crowns,this.shrubs,...this.boats.map(b=>b.mesh)]){disposeSceneryFade(mesh);this.scene.remove(mesh);mesh.dispose?.()}for(const g of this.geometries)g.dispose();for(const m of this.materials)m.dispose()}
 }

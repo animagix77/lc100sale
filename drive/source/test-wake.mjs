@@ -70,3 +70,47 @@ for(const options of [{size:129,spacing:.5},{size:97,spacing:2/3}]){
  console.log({grid:options.size,slowCrest:slow.crest,fordCrest:ford.crest,fastCrest:fast.crest,fastArea:fast.area});
 }
 console.log('Fast river wake: speed/width/foam scaling, 50 mph cap, repeated-contact stability, reverse, streaming and fixed grid passed');
+
+// A glancing entry should load the wet bumper corner before the opposite
+// rail. Reverse must mirror the pressure ridge at the back of the vehicle.
+for(const options of [{size:129,spacing:.5},{size:97,spacing:2/3}]){
+ const f=new WakeField(options),x=shore(0)-3,z=0;
+ f.move(x,z);
+ const probe={active:true,x:x+.7,z,depth:.32,vx:0,vz:-8,vy:-.24};
+ assert(!f.bow({...probe,active:false},1,0));
+ assert(!f.bow({...probe,vz:0,vy:0},1,0));
+ assert(f.bow(probe,1,0));const right=f.sample(x+.7,-.84);
+ assert(right>.14&&right>f.sample(x-.7,-.84)*1.42,'Partial entry creates asymmetric pressure');
+ assert(f.sample(x+.7,.45)<0,'A displacement trough follows the bow');
+ f.clear();f.bow({...probe,vz:8},1,0,true);
+ assert(f.sample(x+.7,.84)>.14&&f.sample(x+.7,-.45)<0,'Leading edge reverses');
+ f.clear();f.bow({...probe,vz:-2},1,0);
+ assert(right>f.sample(x+.7,-.84)*2.6,'A fast impact creates more pressure than crawling');
+ f.clear();
+ const mark={x,z,depth:.28,churn:14,treadSpeed:14,wheel:0};
+ for(let i=0;i<18;i++){f.churn(mark,0,0,i/30,.9);f.step(1/30);}
+ const cloud=()=>Math.max(...f.sediment),air=()=>Math.max(...f.bubbles);
+ assert(cloud()>.50&&air()>.42,'A stationary spinning wheel suspends sediment and air');
+ const silt=cloud(),oldAir=air();
+ f.move(x+8,z);assert.equal(cloud(),silt,'Sediment stays over the disturbed bed across a grid move');
+ const center=()=>{let sum=0,weight=0;for(let i=0;i<f.count;i++){sum+=(i%f.size)*f.spacing*f.sediment[i];weight+=f.sediment[i];}return sum/weight;};
+ const before=center(),flow={obstacles:[{}],revision:0,raster(x,z,n,s,X,Z,B,T){X.fill(-1.2);Z.fill(0);B.fill(0);T.fill(0);}};
+ f.currents(flow,1);
+ for(let i=0;i<60;i++)f.step(1/60);
+ assert(center()<before-.84,'Silt is transported by the current');
+ assert(cloud()<silt&&air()/oldAir<cloud()/silt,'Air escapes sooner than suspended material settles');
+ assert(f.pack().every(Number.isFinite));
+ f.clear();f.churn(mark,0,0,0,0);assert.equal(cloud(),0,'Ungrounded wheels cannot excavate sediment');
+ assert(air()>0);f.clear();assert.equal(air(),0);
+ assert(f.bow(probe,1,0));for(let i=0;i<875;i++)f.step(1/60);
+ assert(f.height.every(v=>v===0)&&cloud()===0,'The local solver sleeps after settling');
+ f.clear();
+ const obstacle={obstacles:[{}],revision:0,raster(x,z,n,s,X,Z,B,T){B.fill(1);T.fill(.4);}};
+ f.currents(obstacle,1);assert(!f.bow(probe,1,0),'Water cannot be injected inside a rock');
+ f.pack();assert(f.data[3]>0&&f.nearEddies);
+ obstacle.raster=(x,z,n,s,X,Z,B,T)=>{B.fill(0);T.fill(0);T[0]=.4;};
+ f.currents(obstacle,1.5);assert(!f.nearEddies&&f.pack()[3]>0,'Distant current foam leaves the fine simulation asleep');
+ obstacle.obstacles=[];obstacle.raster=(x,z,n,s,X,Z,B,T)=>{B.fill(0);T.fill(0);};
+ f.currents(obstacle,2);assert(f.dirty&&f.pack()[3]===0,'No residual foam when an obstacle leaves the window');
+}
+console.log('Bumper displacement, stationary churn, current transport, obstacle masking and settling passed.');

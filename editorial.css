@@ -407,3 +407,9 @@
 .editorial .service-completed b{display:inline-block;font-size:10px;letter-spacing:.09em;border:1px solid var(--accent);padding:2px 6px;margin-top:6px}
 .editorial .service-completed strong{color:var(--ink)}
 @media(max-width:900px){.editorial .evap-update{grid-template-columns:1fr;gap:30px}.editorial .evap-plan{border-left:0;border-top:1px solid var(--editorial-rule);padding:26px 0 0}.editorial .evap-update .evidence-copy p{max-width:54ch}}
+/* The same dialog becomes the full-size game in the browser's top layer. */
+.drive-preview-stage .drive-dialog:not([open]){display:block;position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.drive-preview-stage.is-live .drive-dialog:not([open]){opacity:1}
+.drive-dialog:not([open]) .drive-dialog-bar{display:none}
+.drive-preview-stage .drive-dialog:not([open]) #drive-frame{height:100%;pointer-events:none}
+.drive-preview-stage .drive-dialog[open] #drive-frame{position:static;height:calc(100% - 44px);pointer-events:auto;opacity:1;transition:none}

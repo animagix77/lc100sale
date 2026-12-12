@@ -10,6 +10,11 @@ for(const mobile of [false,true]){
  view.update(1,{x:0,z:0},camera);const first=view.haze.instanceMatrix.array.slice();view.update(7,{x:0,z:0},camera);assert.notDeepEqual(view.haze.instanceMatrix.array,first,'Vapor advects through time');
  assert(view.anchors.length<=(mobile?30:46));assert(view.lights.length===(mobile?2:4));assert(!view.haze.castShadow&&view.haze.material.depthTest&&!view.haze.material.depthWrite);
  assert([...view.haze.instanceMatrix.array,...view.haze.geometry.attributes.lavaVaporOpacity.array].every(Number.isFinite));assert([...view.haze.geometry.attributes.lavaVaporOpacity.array].some(v=>v>0));
+ assert(view.haze.visible&&view.haze.material.forceSinglePass,'Nearby vapor draws once');
+ const meadow=new THREE.PerspectiveCamera();meadow.position.set(190,17,-278);
+ view.update(7,{x:0,z:0},meadow);
+ assert(!view.haze.visible,'Fully faded vapor cannot link a material mid-meadow');
+ view.update(7,{x:0,z:0},camera);assert(view.haze.visible);
  const matrix=view.haze.instanceMatrix.array.slice(),opacity=view.haze.geometry.attributes.lavaVaporOpacity.array.slice();camera.position.x-=512;camera.position.z+=512;view.update(7,{x:512,z:-512},camera);assert.deepEqual(view.haze.instanceMatrix.array,matrix);assert.deepEqual(view.haze.geometry.attributes.lavaVaporOpacity.array,opacity,'Rebase preserves camera-relative haze');assert.deepEqual(view.root.position.toArray(),[-512,0,512]);
  let disposed=0;view.haze.geometry.addEventListener('dispose',()=>disposed++);view.haze.material.addEventListener('dispose',()=>disposed++);view.dispose();assert.equal(disposed,2);volcano.dispose();assert.equal(scene.children.length,0);
 }

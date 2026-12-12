@@ -1,6 +1,6 @@
 // Judge Dean LLC — distant, alpha-soft cloud banks with continuous weather cover.
 import * as THREE from 'three/webgpu';
-import {attribute,texture,uv,vec2,uniform} from 'three/tsl';
+import {attribute,texture,uv,vec2,vec3,vec4,uniform,positionWorld,cameraPosition,mix,smoothstep} from 'three/tsl';
 const rand=n=>{const v=Math.sin(n*127.1)*43758.5453;return v-Math.floor(v)};
 export class SunsetClouds {
  constructor(scene,{reduced=false,mobile=false}={}){
@@ -9,6 +9,7 @@ export class SunsetClouds {
   const g=new THREE.IcosahedronGeometry(1,2);
   this.alpha=new THREE.InstancedBufferAttribute(new Float32Array(24),1);g.setAttribute('cloudAlpha',this.alpha);
   const material=new THREE.MeshBasicNodeMaterial({color:'#e4e6e6',transparent:true,fog:false,depthWrite:false,toneMapped:false,side:THREE.DoubleSide});
+  this.sunDirection=uniform(new THREE.Vector3(0,1,0));this.lowSun=uniform(0);
   this.tint=uniform(material.color);material.opacityNode=attribute('cloudAlpha','float');
   this.mesh=new THREE.InstancedMesh(g,material,24);this.mesh.frustumCulled=false;this.mesh.renderOrder=-1;scene.add(this.mesh);
   this.parts=[];this.dummy=new THREE.Object3D();this.target=new THREE.Vector3();
@@ -24,8 +25,18 @@ export class SunsetClouds {
   if(!map)return false;if(this.disposed){map.dispose();return false;}
   map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
   this.texture?.dispose();this.texture=map;this.mesh.material.map=map;this.mesh.material.needsUpdate=true;
-  const old=this.mesh.geometry,g=new THREE.PlaneGeometry(1,1);g.setAttribute('cloudAlpha',this.alpha);g.setAttribute('cloudMirror',new THREE.InstancedBufferAttribute(Float32Array.from(this.parts,p=>p.flip),1));const coords=uv(),u=attribute('cloudMirror','float').lessThan(0).select(coords.x.oneMinus(),coords.x);this.mesh.material.colorNode=texture(map,vec2(u,coords.y)).mul(this.tint); this.mesh.geometry=g;old.dispose();return true;
+  const old=this.mesh.geometry,g=new THREE.PlaneGeometry(1,1);g.setAttribute('cloudAlpha',this.alpha);g.setAttribute('cloudMirror',new THREE.InstancedBufferAttribute(Float32Array.from(this.parts,p=>p.flip),1));const coords=uv(),u=attribute('cloudMirror','float').lessThan(0).select(coords.x.oneMinus(),coords.x);
+  // Warm translucent edges facing the low sun, cool self-shadowed cloud bases.
+  // The same single alpha texture supplies both the outline and cloud density.
+  const sample=texture(map,vec2(u,coords.y)),base=sample.rgb.mul(this.tint);
+  const facing=positionWorld.sub(cameraPosition).normalize().dot(this.sunDirection);
+  const rim=smoothstep(.55,.99,facing).mul(smoothstep(.25,.92,sample.a).oneMinus());
+  const shadow=smoothstep(.05,.78,coords.y).oneMinus().mul(this.lowSun);
+  const lit=mix(base,base.mul(vec3(.51,.62,.94)),shadow).add(vec3(.82,.30,.08).mul(rim).mul(this.lowSun));
+  this.mesh.material.colorNode=vec4(lit,sample.a);this.mesh.material.forceSinglePass=true;
+  this.mesh.geometry=g;old.dispose();return true;
  }
+ setSun(direction,strength){this.sunDirection.value.copy(direction);this.lowSun.value=strength;}
  setCover(cover){
   this.cover=THREE.MathUtils.clamp(cover,0,1);
   for(let i=0;i<this.parts.length;i++){

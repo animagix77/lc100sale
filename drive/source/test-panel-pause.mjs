@@ -1,7 +1,7 @@
 // Judge Dean LLC — panel handoffs must never release a vehicle on a slope.
 import assert from 'node:assert/strict';
 import {PanelPause} from './panel-pause.mjs';
-import {createHudMenu} from './hud-menu.mjs';
+import {createHudMenu,TractionTray} from './hud-menu.mjs';
 import {createWeatherUI} from './weather-ui.mjs';
 
 let paused=false,resumes=0,holds=0;
@@ -45,3 +45,15 @@ els['weather-close'].fire('click');assert(!paused);assert.deepEqual(weatherPanel
 els.weather.fire('click');ownership.clear();weather.closePanel({focus:false,notify:false});assert(paused);assert.deepEqual(weatherPanels,[true,false,true],'Silent external closing does not return stale resume ownership');
 weather.dispose();
 console.log('Utility panels: nested pause handoff, repeated close, explicit pause/blur, HUD outside/Escape dismissal, weather modes and disposal passed.');
+
+// The 4x4 tray is a driving control, independent of modal pause ownership.
+const tray=new TractionTray();
+assert(!tray.open);
+tray.update(1,true);assert(tray.open);
+tray.update(1.5,false);assert(tray.open,'Do not withdraw a button during a momentary traction change');
+tray.toggle();assert(!tray.open);
+tray.update(6,true);assert(!tray.open,'Respect dismissal during the same climb');
+tray.update(12,false);tray.update(13,true);assert(tray.open,'Fresh terrain may prompt again');
+tray.update(19,false);assert(!tray.open,'Return to a clear driving view after leaving the difficult section');
+tray.toggle();tray.update(20,true);tray.update(30,false);assert(tray.open,'Manual controls stay pinned');
+tray.reset();assert(!tray.open,'Reset clears the tray without changing preferences');

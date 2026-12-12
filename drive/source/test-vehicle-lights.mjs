@@ -4,6 +4,22 @@ import {VehicleLights,lampState} from './vehicle-lights.mjs';
 import {DrivePhysics} from './physics.mjs';
 assert(lampState(8,false).dark);assert(!lampState(30,true).dark);assert(lampState(14,true).dark);assert(!lampState(14,false).dark);
 const truck=new THREE.Group(),body=new THREE.Group();body.name='Body';truck.add(body);const original=new THREE.MeshStandardMaterial({map:new THREE.Texture()}),mesh=new THREE.Mesh(new THREE.BoxGeometry(),original);body.add(mesh);
+for(const mobile of [false,true]){
+ const rig=new VehicleLights(new THREE.Group(),{mobile});
+ const graph=rig.volumeMaterial.opacityNode;
+ for(const [i,cone] of rig.volumes.entries()){
+  const spot=rig.beams[i],aim=spot.target.position.clone().sub(spot.position).normalize();
+  assert(cone.position.equals(spot.position));
+  assert(new THREE.Vector3(0,-1,0).applyQuaternion(cone.quaternion).dot(aim)>.9999,'Each shaft follows its own lamp aim');
+  assert(new THREE.Vector3(0,0,1).applyQuaternion(cone.quaternion).y<-.95,'Low-beam cutoff faces up and the wider spill faces the road');
+ }
+ const clear=rig.volumeDensity.value;
+ rig.update(10,6,{}, {rain:1});const rain=rig.volumeDensity.value;
+ rig.update(10,6,{}, {fog:true});
+ assert(clear<rain&&rain<rig.volumeDensity.value);
+ assert.equal(rig.volumeMaterial.opacityNode,graph,'The same scattering shader handles clear air, rain and fog');
+ rig.dispose();
+}
 const lights=new VehicleLights(truck);lights.update(1,8);assert(lights.head.value>3.7);assert(lights.beams.every(l=>l.intensity>90));assert(lights.tail.value>.19);assert.equal(lights.reverse.value,0);assert(mesh.material.isMeshStandardNodeMaterial);
 lights.update(1,8,{braking:true});assert(lights.tail.value>.89);assert(lights.stop.value>.89);assert.equal(lights.reverse.value,0);
 lights.update(1,30,{reversing:true});assert(lights.head.value<.01);assert(lights.backup.intensity>39);assert(lights.tail.value<.01);

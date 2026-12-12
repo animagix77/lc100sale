@@ -22,15 +22,20 @@ export function canyonProfile(x,z){
  // Layered cliffs with a broad floor. The landing benches meet y80; shallow
  // anchor sockets below the end timbers avoid intersecting their undersides.
  const side=z<canyonCenterZ(x)?-1:1;
- // Broad gullies and resistant shelves vary across tens of metres. The cliff
- // still consists of rounded continuous surfaces rather than spiky noise.
- const erosion=sculpt*(Math.sin(x*.115+side*.8)*1.6+Math.sin(x*.047-side*.4)*1.9)*Math.sin(Math.PI*clamp(distance/halfWidth,0,1));
+ // Successive resistant beds offset the face. Narrow drainage gullies bite
+ // into those shelves and leave isolated spurs visible against the horizon.
+ // Preserve the approach pads, bridge footprint and stream bed exactly.
+ const joint=distance>halfWidth*.20&&distance<halfWidth*1.29&&dx>9?
+  smooth(.34,.95,Math.cos(x*.41+side*1.3+Math.sin(x*.12+side)*1.7+distance*.053)):0;
+ const erosion=sculpt*(-1.25*joint*smooth(.2,.4,distance/halfWidth)+Math.sin(x*.115+side*.8)*1.6+Math.sin(x*.047-side*.4)*1.9)*Math.sin(Math.PI*clamp(distance/halfWidth,0,1));
  const t=clamp((distance+erosion-halfWidth*.40)/(halfWidth*.60),0,1);
  const shelves=.16*smooth(0,.23,t)+.34*smooth(.29,.43,t)+.30*smooth(.54,.70,t)+.20*smooth(.79,1,t);
  const wall=smooth(halfWidth*.48,halfWidth,distance)*(1-sculpt)+shelves*sculpt;
  const north=z<CANYON.z,pad=(1-smooth(9,19,dx))*smooth(28,30,Math.abs(z-CANYON.z))*(1-smooth(north?78:44,north?92:62,Math.abs(z-CANYON.z)));
  const exposedRock=length*(1-smooth(halfWidth+3,halfWidth+12,distance))*(1-pad*smooth(halfWidth-.15,halfWidth+1,distance));
- const rimRelief=sculpt*(3+4*Math.pow(Math.sin(x*.073+side*.9),2))*smooth(.68,.9,distance/halfWidth)*(1-smooth(1.01,1.3,distance/halfWidth));
+ const ridge=smooth(.68,.91,distance/halfWidth)*(1-smooth(1.01,1.28,distance/halfWidth));
+ const cap=3+7.2*Math.pow(Math.sin(x*.073+side*.9),2)+2.4*Math.sin(x*.235+side);
+ const rimRelief=smooth(10,34,dx)*ridge*(cap*(1-.70*joint)-1.2*joint);
  return {distance,halfWidth,length,influence,wall,pad,exposedRock,rimRelief,floor:canyonFloor(x,z)};
 }
 export function canyonHeight(x,z,original){

@@ -16,6 +16,8 @@ export class CoastalAtmosphere{
   this.mistAlpha=new THREE.InstancedBufferAttribute(new Float32Array(this.mistCount),1);
   const mistGeo=new THREE.PlaneGeometry(1,1);mistGeo.setAttribute('mistAlpha',this.mistAlpha);
   const mistMat=new THREE.MeshBasicNodeMaterial({color:'#d6ba8d',transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide});
+  // Each billboard faces the lens. Drawing its back adds no volume.
+  hazeMat.forceSinglePass=mistMat.forceSinglePass=true;
   this.mistOrigin=uniform(new THREE.Vector3());this.mistFlow=uniform(0);
   // Ground mist breaks into wisps rather than uniform camera-facing blankets.
   // World-anchored noise retains its pattern during camera orbit and rebases.

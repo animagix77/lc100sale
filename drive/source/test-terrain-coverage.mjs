@@ -1,10 +1,30 @@
 import assert from 'node:assert/strict';
+import {mock} from 'node:test';
 import * as THREE from 'three/webgpu';
 import {DrivePhysics,RAPIER,wheelLayout} from './physics.mjs';
 import {SandField} from './terrain.mjs';
 import {TerrainView} from './terrain-view.mjs';
 import {LANDMARKS} from './expedition.mjs';
 import {streamLookahead} from './stream-lookahead.mjs';
+// Keep a near job inside the 48 m priority radius for every slice. This
+// models low frame rates without relying on the host CPU to be slow.
+{
+ let nearRows=0,farRows=0;
+ const near={tx:0,tz:0,rows:{next(){nearRows++;return {done:false}}}};
+ const busy=Object.assign(Object.create(TerrainView.prototype),{
+  center:'0,0',needed:new Set(),tiles:new Map(),pending:new Map([['0,0',near]]),
+  far:{geometry:{userData:{}}},farJob:{rows:{next(){farRows++;return {done:false}}}},
+  ensureGround(){}
+ });
+ const step=budgetMs=>busy.update(16,16,false,{budgetMs});
+ let tick=0;
+ const clock=mock.method(performance,'now',()=>tick++);
+ try{
+  step(0);assert.equal(nearRows+farRows,0,'Zero budget leaves both generators suspended');
+  for(let i=0;i<8;i++)step(2); // One row fits per slice.
+  assert.deepEqual([nearRows,farRows],[4,4],'Continuous near work shares time with the horizon');
+ }finally{clock.mock.restore()}
+}
 const field=new SandField(),p=await DrivePhysics.create(field),view=new TerrainView(new THREE.Scene(),p,field);
 const geometry=view.geometry.bind(view),infrastructureColliders=p.world.colliders.len();
 view.update(-14,0);view.geometry=()=>{throw new Error('Driving must not synchronously generate full visual tiles');};

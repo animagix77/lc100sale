@@ -13,6 +13,16 @@ export function canyonBankWidths(x,side){
 
 export function canyonWallOutcrops(geometry,{limit=80}={}){
  const result=[],positions=geometry.attributes.position,matrix=new THREE.Matrix4(),normal=new THREE.Vector3(),along=new THREE.Vector3(),cross=new THREE.Vector3(),rotation=new THREE.Quaternion(),scale=new THREE.Vector3(),center=new THREE.Vector3(),vertex=new THREE.Vector3();
+ // The flat-shaded icosphere repeats a corner for every adjacent face.
+ // Fit only distinct points, but retain the original face-weighted quantile.
+ // A vertical adjustment never changes x/z, so sample terrain just once.
+ const points=new Map();
+ for(let i=0;i<positions.count;i++){
+  vertex.fromBufferAttribute(positions,i);const key=vertex.toArray().join(',');
+  const corner=points.get(key);
+  if(corner)corner.count++;else points.set(key,{local:vertex.clone(),world:new THREE.Vector3(),count:1});
+ }
+ const corners=[...points.values()],depth=new Float64Array(positions.count);
  for(let cluster=0;cluster<16&&result.length<limit;cluster++){
   const side=cluster%2?1:-1,clusterX=611+(cluster+.5)*20.3+(rand(cluster+400)-.5)*9,band=.60+rand(cluster+770)*.23;
   for(let piece=0;piece<5&&result.length<limit;piece++){
@@ -24,12 +34,18 @@ export function canyonWallOutcrops(geometry,{limit=80}={}){
    scale.set(2.6+rand(seed+91)*2.4,.66+rand(seed+112)*.66,1.15+rand(seed+63)*1.3);center.set(x,y,z);matrix.compose(center,rotation,scale);
    // Fit to the actual curved wall, not just its central tangent. Bury at least
    // 60% of the rock vertices; fractures emerge from the cliff rather than float.
-   const depth=[];for(let i=0;i<positions.count;i++){vertex.fromBufferAttribute(positions,i).applyMatrix4(matrix);depth.push(vertex.y-baseHeight(vertex.x,vertex.z));}
-   depth.sort((a,b)=>a-b);center.y-=depth[Math.floor(depth.length*.60)]+.10;matrix.compose(center,rotation,scale);
+   let index=0;
+   for(const corner of corners){
+    const at=corner.world.copy(corner.local).applyMatrix4(matrix);
+    corner.above=at.y-baseHeight(at.x,at.z);
+    depth.fill(corner.above,index,index+corner.count);index+=corner.count;
+   }
+   depth.sort();const sink=depth[Math.floor(depth.length*.60)]+.10;
+   center.y-=sink;matrix.compose(center,rotation,scale);
    let exposed=0,buried=0,valid=true,peak=-Infinity;
-   for(let i=0;i<positions.count;i++){
-    vertex.fromBufferAttribute(positions,i).applyMatrix4(matrix);const above=vertex.y-baseHeight(vertex.x,vertex.z);peak=Math.max(peak,above);if(above<-.08)buried++;
-    if(above>.05){exposed++;if(vertex.y>73||routeSample(vertex.x,vertex.z).distance<7){valid=false;break}}
+   for(const {world,above:initial,count} of corners){
+    const above=initial-sink;peak=Math.max(peak,above);if(above<-.08)buried+=count;
+    if(above>.05){exposed+=count;if(world.y-sink>73||routeSample(world.x,world.z).distance<7){valid=false;break;}}
    }
    if(valid&&exposed&&buried>=positions.count*.55&&peak>.25&&peak<3.5)result.push({matrix:matrix.clone(),cluster,side,peak});
   }

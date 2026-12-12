@@ -1,12 +1,12 @@
 import {CanyonBridge} from './canyon-bridge.mjs';
 import {Powertrain} from './powertrain.mjs';
 import {VEHICLE_SETUP} from './vehicle-spec.mjs';
-import {Fording,riverCurrent} from './fording.mjs';
+import {Fording} from './fording.mjs';
 import {RoadsideSafety} from './roadside-safety.mjs';
 import {waterSurfaceHeight} from './ocean-height.mjs';
 import {BodyImpactContacts,ContactFeedback} from './contact-feedback.mjs';
 import RAPIER from '@dimforge/rapier3d-compat';
-import {clamp,smooth,softnessAt,surfaceAt} from './terrain.mjs';
+import {clamp,smooth,softnessAt,surfaceAt,rainSoftness} from './terrain.mjs';
 import {RANGES,stepDriveline} from './drivetrain.mjs';
 export {RAPIER};
 // Keyboard buttons remain full travel; touch pedals supply bounded analog values.
@@ -45,10 +45,21 @@ export class DrivePhysics{
  this.bridge=new CanyonBridge(this);this.dynamicWheelExclusions=new Set();
  this.damageContacts=new BodyImpactContacts();this.damageEvents=[];this.incomingBodies=new Map();
  }
- reset(x,z,height){this.powertrain.reset();this.fording.reset();this.roadsideSafety.reset();this.feedback.reset(this.time);this.damageContacts.reset(this.time);this.damageEvents.length=0;this.soundEvents=[];this.rb.setTranslation({x:x-this.origin.x,y:height+1.04,z:z-this.origin.z},true);this.rb.setRotation({x:0,y:0,z:0,w:1},true);this.rb.setLinvel({x:0,y:0,z:0},true);this.rb.setAngvel({x:0,y:0,z:0},true);this.rb.resetForces(true);this.rb.resetTorques(true);this.controls={};this.lighting={braking:false,reversing:false};this.speed=this.steer=this.handbrakeSlip=0;this.stuckTime=0;this.stuck=false;this.marks=[];if(this.loosePebbles)this.loosePebbles.snapTyres=true;for(const w of this.tyres){Object.assign(w,{omega:0,angle:0,slip:0,travel:0,depth:0,soft:0,force:0,contact:false,audioLoad:0,audioSpeed:0,audioSlip:0});for(const key in w.audioSurface)w.audioSurface[key]=0;}}
+ reset(x,z,height){this.contactDt=0;this.powertrain.reset();this.fording.reset();this.roadsideSafety.reset();this.feedback.reset(this.time);this.damageContacts.reset(this.time);this.damageEvents.length=0;this.soundEvents=[];this.rb.setTranslation({x:x-this.origin.x,y:height+1.04,z:z-this.origin.z},true);this.rb.setRotation({x:0,y:0,z:0,w:1},true);this.rb.setLinvel({x:0,y:0,z:0},true);this.rb.setAngvel({x:0,y:0,z:0},true);this.rb.resetForces(true);this.rb.resetTorques(true);this.controls={};this.lighting={braking:false,reversing:false};this.speed=this.steer=this.handbrakeSlip=0;this.stuckTime=0;this.stuck=false;this.marks=[];if(this.loosePebbles)this.loosePebbles.snapTyres=true;for(const w of this.tyres){Object.assign(w,{omega:0,angle:0,slip:0,travel:0,depth:0,soft:0,force:0,contact:false,audioLoad:0,audioSpeed:0,audioSlip:0});for(const key in w.audioSurface)w.audioSurface[key]=0;}}
  setRange(range,input=this.controls){if(!RANGES[range]||input.gas||input.reverse||input.cruise)return false;this.range=range;return true}
  setCenterLock(locked,input=this.controls){if(input.gas||input.reverse||input.cruise)return false;this.centerLocked=!!locked;return true}
  position(){const p=this.rb.translation();return {x:p.x+this.origin.x,y:p.y,z:p.z+this.origin.z}}
+ // Rapier retains the previous ray hits until updateVehicle runs again.
+ // Transform its returned copy into current simulation coordinates.
+ wheelPoint(i){
+  if(!this.contactDt)return null;
+  const point=this.vehicle.wheelContactPoint(i);
+  if(point){
+   point.x+=this.rayOriginX-this.origin.x;
+   point.z+=this.rayOriginZ-this.origin.z;
+  }
+  return point;
+ }
  forward(){const q=this.rb.rotation();return {x:-2*(q.x*q.z+q.w*q.y),y:-2*(q.y*q.z-q.w*q.x),z:-(1-2*(q.x*q.x+q.y*q.y))}}
  step(dt,input){
  input=this.roadsideSafety.filter(input,this.position(),this.rb.linvel(),this.forward());
@@ -71,24 +82,36 @@ export class DrivePhysics{
  const manualThrottle=!braking&&!handbrake?(reverse||gas):0;
  const climbingThrottle=manualThrottle*smooth(.10,.30,f.y*(input.reverse?-1:1));
  const soilThrottle=manualThrottle*(.72+.28*climbingThrottle);
- const omega=this.rb.angvel(),rotation=this.rb.rotation();
+ const omega=this.rb.angvel(),rotation=this.rb.rotation(),center=this.rb.worldCom();
  const right={x:1-2*(rotation.y**2+rotation.z**2),y:2*(rotation.x*rotation.y+rotation.w*rotation.z),z:2*(rotation.x*rotation.z-rotation.w*rotation.y)};
+ const saturation=this.sand?.saturation||0,runoff=this.sand?.runoff||0;
+ let highestWater=-Infinity;
  const contacts=this.tyres.map((w,i)=>{
-  const contact=!!this.vehicle.wheelIsInContact(i),c=this.vehicle.wheelContactPoint(i),x=c?c.x+this.origin.x:p.x,z=c?c.z+this.origin.z:p.z;
+  // A reset teleports the body before Rapier refreshes the wheel rays.
+  const contact=!!this.contactDt&&this.vehicle.wheelIsInContact(i),c=this.wheelPoint(i),x=c?c.x+this.origin.x:p.x,z=c?c.z+this.origin.z:p.z;
   const onBoard=this.recovery?.supports(x,z,c?.y),groundObject=this.vehicle.wheelGroundObject(i),onSolid=this.obstacles?.has(groundObject)||this.bridge.has(groundObject);
-  const contactSurface=surfaceAt(x,z),depth=onBoard||onSolid?0:this.sand?.depthAt(x,z)||0,load=contact?clamp(this.vehicle.wheelSuspensionForce(i)||6000,500,16000):0;
+  // A ray can still hit the ground with the suspension fully unloaded.
+  // Pair its normal load with the lateral impulse from the same solver step.
+  const contactSurface=surfaceAt(x,z),depth=onBoard||onSolid?0:this.sand?.depthAt(x,z)||0;
+  const load=contact?clamp(this.vehicle.wheelSuspensionForce(i)??0,0,16000):0;
+  const sideForce=load?(this.vehicle.wheelSideImpulse(i)??0)/this.contactDt:0;
   // A tyre that clears the loose cap on an old tidal shortcut finds the
   // compact substrate. Evaluate it per wheel so straddling the rut matters.
   const packedBed = (contactSurface.looseCut || 0) * smooth(.09, .19, depth);
-  const soil = onBoard || onSolid ? 0 : contactSurface.soft * (1 - .68 * packedBed);
+  // On the travelled line a wheel in an existing snow rut reaches firmer
+  // packed snow. The fresh powder outside the line keeps its full resistance.
+  const packedSnow = .36 * contactSurface.snow * smooth(.08,.22,depth) * contactSurface.trail;
+  const soil = onBoard || onSolid ? 0 : rainSoftness(contactSurface,saturation) * (1 - .68 * packedBed) * (1 - packedSnow);
   // Wheel contact velocity includes chassis yaw/roll and front steering. Thus
   // unequal axle paths in a turn load the center lock through tire scrub.
   const steer=i<2?this.steer:0,cs=Math.cos(steer),sn=Math.sin(steer),direction={x:f.x*cs-right.x*sn,y:f.y*cs-right.y*sn,z:f.z*cs-right.z*sn};
-  const dx=x-p.x,dy=c?c.y-p.y:0,dz=z-p.z;
+  // Rapier reports linear velocity at the mass centre, above the body origin.
+  const dx=c?c.x-center.x:0,dy=c?c.y-center.y:0,dz=c?c.z-center.z:0;
   const deckVelocity=c?this.bridge.velocityAt(groundObject,c):{x:0,y:0,z:0};
   const relative={x:v.x+omega.y*dz-omega.z*dy-deckVelocity.x,y:v.y+omega.z*dx-omega.x*dz-deckVelocity.y,z:v.z+omega.x*dy-omega.y*dx-deckVelocity.z};
   const roadSpeed=relative.x*direction.x+relative.y*direction.y+relative.z*direction.z;
   const waterSurface=this.waterHeight(x,z,this.time);
+  if(contact&&c&&Number.isFinite(waterSurface))highestWater=Math.max(highestWater,waterSurface);
   const wet=contact&&!!c&&Number.isFinite(waterSurface)&&waterSurface>c.y+.025;
   const groundKind=this.obstacles?.kind?.(this.vehicle.wheelGroundObject(i));
   w.grass=contact&&!onBoard&&!onSolid?contactSurface.grass*(1-contactSurface.trail*.85):0;
@@ -104,11 +127,19 @@ export class DrivePhysics{
   const mineral=Math.max(contactSurface.coastalRock||0,contactSurface.canyonRock||0,contactSurface.river||0,contactSurface.volcanic||0);
   a.gravel=looseContact?clamp(Math.max(mineral,coastal?0:contactSurface.trail*.30*(1-contactSurface.grass*.65)),0,1)*remaining:0;
   a.sand=looseContact&&coastal?Math.max(0,remaining-a.gravel)*(1-contactSurface.grass*.85):0;
-  a.wet=looseContact?clamp(Math.max(wet?1:0,contactSurface.puddle||0),0,1):0;
+  // A film changes lateral bite, dirt throw and foley. Keep w.wet
+  // reserved for actual submersion so rain never produces a false wake.
+  const film=saturation*(1-a.snow)*(.62+.38*a.mud);
+  const standing=runoff*Math.max(contactSurface.puddle||0,smooth(.022,.10,depth)*a.mud);
+  a.wet=looseContact?clamp(Math.max(wet?1:0,contactSurface.puddle||0,film,standing),0,1):0;
   a.compaction=looseContact?clamp(Math.max(contactSurface.compaction||0,packedBed),0,1):0;
   w.audioLoad=contact?load:0;w.audioSpeed=contact?Math.abs(roadSpeed):0;
-  const grip=onBoard?1:onSolid?(wet?.82:1):contactSurface.grip*(wet?.88:1);
-  return {heading:Math.atan2(-direction.x,-direction.z),roadSpeed,load,soft:soil,depth:Math.max(0,depth-contactSurface.snow*.34),contact,tractionControl:true,grip,throttle:soilThrottle};
+  const loss=film*(.028+.038*a.mud+.056*mineral)+standing*.024;
+  const grip=onBoard?1:onSolid?(wet?.82:1-saturation*.065):contactSurface.grip*(wet?.88:1-loss);
+  // At a crawl the ray solver's side impulse is mostly static support on a
+  // cross-slope. Count it as cornering work at speed or during a real slide.
+  const lateralUse=Math.max(smooth(3,7,Math.abs(roadSpeed)),smooth(.25,1.4,w.sideSlip));
+  return {heading:Math.atan2(-direction.x,-direction.z),roadSpeed,load,sideForce:sideForce*lateralUse,soft:soil,depth:Math.max(0,depth-contactSurface.snow*.34),contact,tractionControl:true,grip,throttle:soilThrottle};
  });
  // One engine governor sees the mean shaft speed. A freely spinning axle
  // consumes that speed budget; the center lock can transfer torque to grip.
@@ -151,19 +182,19 @@ export class DrivePhysics{
   totalDepth+=depth;totalSlip+=w.slip;
  }
  this.rb.resetForces(false);this.rb.resetTorques(false);this.rb.addForce({x:-v.x*drag,y:0,z:-v.z*drag},true);
- // Share the rendered waterline, including bounded local waves. A low dry
- // depression must never become an invisible body of water; full immersion
- // saturates displaced volume and drag instead of increasing without bound.
- const waterSurface=this.waterHeight(p.x,p.z,this.time),waterDepth=Number.isFinite(waterSurface)?clamp(waterSurface-p.y+.66,0,1.1):0;if(waterDepth>0)this.rb.addForce({x:-v.x*waterDepth*4200,y:Math.min(24000,waterDepth*30000),z:-v.z*waterDepth*4200},true);
+ // Chassis loading uses the live surface at six points, independent of
+ // wheel contact. Keep engine exposure on its own centre water sample.
+ const waterSurface=this.waterHeight(p.x,p.z,this.time);
+ if(Number.isFinite(waterSurface))highestWater=Math.max(highestWater,waterSurface);
+ this.fording.applyHull(this,p,f,right,highestWater);
  this.fording.update(dt,{water:waterSurface,ground:this.sand?.height(p.x,p.z)??p.y-.7,bodyY:p.y});
- const current=riverCurrent(p.x,p.z,waterDepth);if(waterDepth>0)this.rb.addForce({x:current.x,y:0,z:current.z},true);
  // Progressive bump stops transfer large wheel hits to the chassis at that corner.
  // Ordinary suspension stroke stays compliant; deep compression lifts and rotates
  // the actual rigid body rather than moving only the rendered wheel.
  this.bumpSupport=0;
  for(let i=0;i<4;i++){
   if(!this.vehicle.wheelIsInContact(i))continue;
-  const point=this.vehicle.wheelContactPoint(i),length=this.vehicle.wheelSuspensionLength(i),compression=Math.max(0,.30-length);
+  const point=this.wheelPoint(i),length=this.vehicle.wheelSuspensionLength(i),compression=Math.max(0,.30-length);
   if(point&&compression>0){const support=Math.min(10000,compression*compression*280000);this.rb.addForceAtPoint({x:0,y:support,z:0},point,true);this.bridge.segment(this.vehicle.wheelGroundObject(i))?.body.applyImpulseAtPoint({x:0,y:-support*dt,z:0},point,true);this.bumpSupport+=support;}
  }
  this.bridge.beforeStep(dt);
@@ -181,7 +212,9 @@ export class DrivePhysics{
    this.incomingBodies.set(c.handle,{linear:body.linvel(),angular:body.angvel(),center:body.worldCom()});
   }
  });
- this.vehicle.updateVehicle(dt,0,undefined,c=>!excluded.has(c.handle)&&!this.loosePebbles?.handles.has(c.handle));this.bridge.applyWheelLoads(dt);this.loosePebbles?.beforeStep();this.world.step();this.bridge.afterStep(dt);this.loosePebbles?.afterStep(dt);
+ this.vehicle.updateVehicle(dt,0,undefined,c=>!excluded.has(c.handle)&&!this.loosePebbles?.handles.has(c.handle));
+ this.contactDt=dt;this.rayOriginX=this.origin.x;this.rayOriginZ=this.origin.z;
+ this.bridge.applyWheelLoads(dt);this.loosePebbles?.beforeStep();this.world.step();this.bridge.afterStep(dt);this.loosePebbles?.afterStep(dt);
  const protectedMotion=this.roadsideSafety.constrain(p,this.position(),this.rb.linvel());
  if(protectedMotion){const a=protectedMotion.position;this.rb.setTranslation({x:a.x-this.origin.x,y:a.y,z:a.z-this.origin.z},true);this.rb.setLinvel(protectedMotion.velocity,true);this.lighting.braking=true;}
  const hits=[...(this.loosePebbles?.contactHits||[])];this.world.contactPairsWith(this.chassis,other=>{
@@ -223,10 +256,21 @@ export class DrivePhysics{
  }
  // Contact work is integrated in physics time, so digging does not depend on rendering FPS.
  for(let i=0;i<4;i++){
-  const w=this.tyres[i],c=this.vehicle.wheelContactPoint(i);if(!c||!this.vehicle.wheelIsInContact(i))continue;
-  const x=c.x+this.origin.x,z=c.z+this.origin.z,slipWork=Math.max(0,w.slip-.35);
-  w.travel+=(Math.abs(this.speed)+slipWork*.8)*dt;
-  if(w.travel>=.17){const travel=Math.min(w.travel,.34);w.travel-=travel;const load=clamp((this.vehicle.wheelSuspensionForce(i)||6000)/6000,.25,1.7);if(this.recovery?.supports(x,z,c.y)||this.obstacles?.has(this.vehicle.wheelGroundObject(i))||this.bridge.has(this.vehicle.wheelGroundObject(i)))continue;this.sand?.stamp(x,z,load,travel,slipWork,contacts[i].heading);this.marks.push({x,z,wheel:i,slip:slipWork,soft:w.soft,drySand:w.audioSurface.sand*(1-w.audioSurface.wet),load,dir:Math.sign(w.omega)||1});if(this.marks.length>256)this.marks.shift()}
+  const w=this.tyres[i],c=this.vehicle.wheelContactPoint(i);
+  const load=c&&this.vehicle.wheelIsInContact(i)?(this.vehicle.wheelSuspensionForce(i)??0)/6000:0;
+  if(load<=0||!contacts[i].load){w.travel=0;continue}
+  // Integrate each tyre's swept distance. A sideways skid ploughs soil even
+  // with locked wheels, but lateral scrub digs less than spinning tread.
+  const spin=Math.max(0,w.slip-.35),speed=Math.hypot(contacts[i].roadSpeed,w.sideSlip);
+  w.travel+=(speed+spin*.8)*dt*Math.min(1,load/.25);
+  if(w.travel<.17)continue;
+  const travel=Math.min(w.travel,.34);w.travel-=travel;
+  const x=c.x+this.origin.x,z=c.z+this.origin.z,ground=this.vehicle.wheelGroundObject(i);
+  if(this.recovery?.supports(x,z,c.y)||this.obstacles?.has(ground)||this.bridge.has(ground))continue;
+  const pressure=clamp(load,.25,1.7),slipWork=Math.hypot(spin,.5*Math.max(0,w.sideSlip-.25));
+  this.sand?.stamp(x,z,pressure,travel,slipWork,contacts[i].heading);
+  this.marks.push({x,z,wheel:i,slip:slipWork,soft:w.soft,drySand:w.audioSurface.sand*(1-w.audioSurface.wet),load:pressure,dir:Math.sign(w.omega)||1});
+  if(this.marks.length>256)this.marks.shift();
  }
  const burying=Math.abs(this.speed)<.4&&totalSlip/4>.7&&totalDepth/4>.28&&!!drive;this.stuckTime=burying?this.stuckTime+dt:Math.max(0,this.stuckTime-dt*2);this.stuck=this.stuckTime>1.5;
  }

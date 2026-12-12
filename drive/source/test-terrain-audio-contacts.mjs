@@ -1,5 +1,6 @@
 // Judge Dean LLC — tyre foley follows real ray contacts without owning physics.
 import assert from 'node:assert/strict';
+import {SandField} from './terrain.mjs';
 import {DrivePhysics,RAPIER} from './physics.mjs';
 
 const dt=1/120,p=await DrivePhysics.create();
@@ -35,6 +36,14 @@ try{
  settle(365,-489);
  assert(p.tyres.every(w=>w.audioSurface.mud>.9&&w.audioSurface.sand===0),'Mud retains its own squelch material');
  assert(p.tyres.some(w=>w.audioSurface.wet>.1),'Puddles contribute wetness');
+ const field=new SandField();p.sand=field;
+ const setGrip=p.vehicle.setWheelFrictionSlip,friction=[];
+ p.vehicle.setWheelFrictionSlip=function(i,value){friction[i]=value;return setGrip.call(this,i,value)};
+ p.step(dt,{brake:true});const dry=[...friction];
+ field.weatherStep(60,1);p.step(dt,{brake:true});
+ assert(friction.every((grip,i)=>grip<dry[i]&&grip>dry[i]*.8),'A storm changes the four Rapier grip limits while retaining the driveable line');
+ assert(p.tyres.every(w=>w.audioSurface.wet>.8&&!w.wet),'Rain wets contact foley without false immersion');
+ p.sand=null;p.vehicle.setWheelFrictionSlip=setGrip;
  settle(447,-658);
  assert(p.tyres.every(w=>w.audioSurface.gravel>.9&&w.audioSurface.sand===0),'Volcanic terrain supplies mineral crunch');
  settle(190,-278);

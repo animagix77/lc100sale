@@ -30,13 +30,14 @@ export function campReadiness({complete=false,distance=Infinity,speed=0,tent=fal
 }
 export function engineReadout(physics){return `${physics.range} · ${physics.lighting?.reversing?'R':physics.powertrain.gear} · ${Math.round(physics.powertrain.rpm/50)*50} RPM`;}
 export function createJourneyUI({route,camp,onPause,onResume,onSave,onPlace,onConfirm,onCancel,onRotate,onFire,onCamera,onRestart,onCampView=()=>{},onDrive=()=>{},context=()=>({paused:false,camp:{ready:true,near:true,reason:''}})}){
- const panel=document.createElement('section');panel.id='journey-controls';panel.innerHTML='<button id="journey-plan">Routes & camp</button><button id="hood-camera" aria-pressed="false">Hood view</button><button id="camp-drive">Return to driving</button><span id="engine-readout"></span><span id="ford-status" tabindex="0" data-scroll-message aria-label="Water crossing status" role="status"></span><span id="camp-objective" role="status"></span>';
+ const panel=document.createElement('section');panel.id='journey-controls';panel.innerHTML='<button id="journey-plan" title="Routes and camp"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="ui-icons.svg?v=cockpit-20261212-1#routes"/></svg><span id="journey-action">Routes &amp; camp</span></button><button id="hood-camera" aria-haspopup="dialog" aria-controls="camera-dialog" title="Camera"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="ui-icons.svg?v=cockpit-20261212-1#camera"/></svg><span data-camera-label>Camera</span></button><button type="button" id="drive-tools" aria-controls="traction-controls" aria-expanded="false" aria-label="4x4 controls and traction boards" title="4x4 controls and boards"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="ui-icons.svg?v=cockpit-20261212-1#driveline"/></svg><span>4x4</span></button><button id="camp-drive">Return to driving</button><span id="engine-readout"></span><span id="ford-status" tabindex="0" data-scroll-message aria-label="Water crossing status" role="status"></span><span id="camp-objective" role="status"></span>';
  (document.getElementById('driving-hud')||document.getElementById('game')).append(panel);
+ document.getElementById('trail-status')?.append(document.getElementById('ford-status'));
  const progress=document.createElement('span');progress.id='journey-progress';progress.setAttribute('aria-label','Expedition progress');document.getElementById('waypoint-distance')?.parentElement?.append(progress);
  const dialog=document.createElement('dialog');dialog.id='journey-dialog';dialog.setAttribute('aria-label','Expedition routes and camp');document.body.append(dialog);
  const placement=document.createElement('section');placement.id='camp-placement';placement.hidden=true;placement.setAttribute('aria-label','Choose your tent spot');placement.innerHTML='<span class="camp-eyebrow">01 / SHELTER</span><strong>Choose your tent spot</strong><p>Tap open ground to move the preview. Fine-tune below.</p><p id="camp-placement-status" role="status"></p><div class="camp-adjust"><button data-move="-1,0" aria-label="Move tent left">Left</button><button data-move="0,-1" aria-label="Move tent farther">Away</button><button data-move="0,1" aria-label="Move tent nearer">Closer</button><button data-move="1,0" aria-label="Move tent right">Right</button><button id="camp-rotate">Rotate</button></div><div class="camp-placement-actions"><button id="camp-cancel">Back</button><button id="camp-confirm">Pitch shelter</button></div>';
  document.getElementById('game').append(placement);
- const pauseIntent=new JourneyPauseIntent();let hood=false,focusedFork=null,confirmRestart=false,backdropPress=false;
+ const pauseIntent=new JourneyPauseIntent();let foundUntil=0,viewName='',focusedFork=null,confirmRestart=false,backdropPress=false;
  const element=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
  const button=(label,fn,disabled=false)=>{const b=element('button',label);b.disabled=disabled;b.addEventListener('click',fn);return b;};
  const primaryButton=(label,fn)=>{const b=button(label,fn);b.className='journey-primary';return b;};
@@ -82,18 +83,18 @@ export function createJourneyUI({route,camp,onPause,onResume,onSave,onPlace,onCo
  dialog.addEventListener('click',e=>{const dismiss=backdropPress&&outside(e);backdropPress=false;if(!dismiss)return;if(confirmRestart){confirmRestart=false;render();}else continueSelection();});
  dialog.addEventListener('cancel',e=>{e.preventDefault();if(confirmRestart){confirmRestart=false;render();}else close();});
  document.getElementById('journey-plan').onclick=()=>open();document.getElementById('camp-drive').onclick=onDrive;
- document.getElementById('hood-camera').onclick=e=>{hood=!hood;onCamera(hood);e.currentTarget.setAttribute('aria-pressed',String(hood));e.currentTarget.textContent=hood?'Chase view':'Hood view';};
+ document.getElementById('hood-camera').onclick=()=>onCamera();
  document.getElementById('camp-confirm').onclick=onConfirm;document.getElementById('camp-cancel').onclick=onCancel;document.getElementById('camp-rotate').onclick=onRotate;
  for(const b of placement.querySelectorAll('[data-move]'))b.onclick=()=>{if(camp.candidate){const [x,z]=b.dataset.move.split(',').map(Number);camp.candidate.x+=x;camp.candidate.z+=z;}};
  const text=(id,value)=>{const e=document.getElementById(id);if(e.textContent!==value)e.textContent=value;};
- return {open,dialog,suspendResume:()=>pauseIntent.suspend(),update(physics){
+ return {open,dialog,discover(name){viewName=name;foundUntil=performance.now()+9000;progress.setAttribute('role','status');},suspendResume:()=>pauseIntent.suspend(),update(physics){
   placement.hidden=!camp.placing;placement.dataset.valid=String(camp.result.ok);
   text('camp-placement-status',camp.result.reason);text('camp-confirm',camp.tent?'Save tent position':'Pitch shelter');
   const confirm=document.getElementById('camp-confirm');if(confirm.disabled===camp.result.ok)confirm.disabled=!camp.result.ok;
-  text('journey-plan',route.complete?(camp.tent?'Camp':'Set up camp'):'Routes & camp');
-  const state=context();if(typeof state.hood==='boolean'&&state.hood!==hood){hood=state.hood;const b=document.getElementById('hood-camera');b.setAttribute('aria-pressed',String(hood));text('hood-camera',hood?'Chase view':'Hood view');}
+  text('journey-action',route.complete?(camp.tent?'Camp':'Set up camp'):'Routes & camp');
+  const state=context();
   text('engine-readout',engineReadout(physics));text('camp-objective',state.camp.objective||'');
-  const progressText=`${route.coastal?'Coast':'Mountains'} · ${Math.min(route.next,route.count)} / ${route.count} stops`;if(progress.textContent!==progressText)progress.textContent=progressText;
+  const progressText=performance.now()<foundUntil?'Found · '+viewName:`${route.coastal?'Coast':'Mountains'} · ${Math.min(route.next+1,route.count)}/${route.count}`;if(progress.textContent!==progressText)progress.textContent=progressText;
   const f=physics.fording,notice=document.getElementById('ford-status'),waterMessage=f.stalled?'ENGINE STALLED · Recovering to checkpoint':f.exposure>.2?'DEEP WATER · Back out now':f.depth>.15?`WATER ${f.depth.toFixed(2)} m · Slow, steady throttle`:'';
   setMessageText(notice,waterMessage,{resetScroll:!(waterMessage.startsWith('WATER ')&&notice.textContent.startsWith('WATER '))});
  },dispose(){dialog.remove();panel.remove();placement.remove();progress.remove();}};

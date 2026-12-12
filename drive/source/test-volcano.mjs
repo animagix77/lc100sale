@@ -16,10 +16,30 @@ for(const mobile of [false,true]){
  assert(view.rockPoints.every(p=>routeSample(p.x,p.z).distance>40),'Raised lava crust and crater fragments remain clear of the trail');
  assert(view.crust.count<=(mobile?120:200),'Fixed rock budget is smaller on mobile');
  assert([...view.crust.instanceMatrix.array].every(Number.isFinite),'Basalt fragments have finite transforms');
+ const ash=view.plume;
+ assert(ash.material.transparent&&!ash.material.depthWrite&&ash.material.depthTest,'Airborne smoke blends over the scene, without obscuring nearer geometry');
+ assert(ash.geometry.index.count===6,'A filtered ash plane replaces each high-poly solid puff');
+ const density=ash.geometry.attributes.ashDensity;
+ assert([...density.array].some(v=>v<.12)&&[...density.array].some(v=>v>.5),'Smoke thins at the top before looping');
+ const overflow=view.flowPoints.filter(p=>p.x<VOLCANO.x&&p.z>VOLCANO.z+15);
+ assert(overflow.length>=12,'Southern spill breaks up the front face');
  const startPlume=view.plume.instanceMatrix.array.slice(),startEjecta=view.ejecta.instanceMatrix.array.slice();
  view.update(5,{x:512,z:-512});
  assert.notDeepEqual(view.plume.instanceMatrix.array,startPlume,'Billows move and change shape');
  assert.notDeepEqual(view.ejecta.instanceMatrix.array,startEjecta,'Ejecta advances along its crater-confined arcs');
+ const camera=new THREE.PerspectiveCamera();camera.position.set(-60,112,-150);camera.rotation.set(.12,-1.43,.05);
+ view.update(5,{x:512,z:-512},camera);
+ const facing=new THREE.Vector3(0,0,1).applyQuaternion(camera.quaternion),matrix=new THREE.Matrix4();
+ for(let i=0;i<ash.count;i++){
+  ash.getMatrixAt(i,matrix);
+  assert(new THREE.Vector3().setFromMatrixColumn(matrix,2).distanceTo(facing)<1e-5,'Ash remains volumetric in appearance when orbiting');
+ }
+ camera.position.set(-650,0,500);view.update(11,{x:512,z:-512},camera);
+ assert(!ash.visible&&!view.ejecta.visible&&view.glow.visible,'Remote eruptions skip all animated draws while retaining a stable light set');
+ assert(!view.flows.visible&&!view.lake.visible,'Lava cannot show above a distant, unloaded peak');
+ camera.position.set(VOLCANO.x-512,60,VOLCANO.z+512);
+ view.update(12,{x:512,z:-512},camera);
+ assert(view.flows.visible&&view.lake.visible,'Lava returns when the truck approaches');
  let triangles=0;view.group.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1)});
  assert(triangles<(mobile?9000:16000),'Detailed eruption remains within a bounded geometry budget');assert.deepEqual(view.group.position.toArray(),[-512,0,512]);assert([...view.plume.instanceMatrix.array].every(Number.isFinite));assert(view.plume.count<=38);view.dispose();assert.equal(scene.children.length,0);
  const life=new BeachLife(scene,{mobile});life.refresh({x:248,z:-336},{x:0,z:0});assert(life.stats.trees>35&&life.stats.shrubs>60,'Crossings have substantial woodland');

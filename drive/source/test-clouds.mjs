@@ -7,6 +7,10 @@ for(const mobile of [false,true]){
  let path,disposed=false;const texture=new THREE.Texture();texture.addEventListener('dispose',()=>disposed=true);
  assert(await clouds.loadTexture({loader:{async loadAsync(p){path=p;return texture}}}));assert.equal(path.includes('-768'),mobile);
  assert.equal(clouds.mesh.geometry.index.count,6);assert.equal(texture.colorSpace,THREE.SRGBColorSpace);
+ const graph=clouds.mesh.material.colorNode;
+ assert(clouds.mesh.material.forceSinglePass&&graph.isNode,'Cloud lighting uses the same single-sided draw for transparent cards');
+ const sun=new THREE.Vector3(-430,86,-650).normalize();clouds.setSun(sun,.8);sun.set(1,0,0);
+ assert(clouds.sunDirection.value.z<0&&clouds.lowSun.value===.8&&graph===clouds.mesh.material.colorNode,'Sun changes update uniforms while preserving the graph');
  clouds.setCover(.38);const a=[...clouds.alpha.array];clouds.setCover(.3801);assert(Math.max(...a.map((v,i)=>Math.abs(v-clouds.alpha.array[i])))<.003,'Small forecast changes fade cloud coverage without adding a solid bank');
  for(const cover of [0,.5,1]){clouds.setCover(cover);clouds.update(camera,35);assert([...clouds.alpha.array].every(v=>v>=0&&v<=1));assert.equal(clouds.mesh.count,24);assert([...clouds.mesh.instanceMatrix.array].every(Number.isFinite));}
  const before=[...clouds.mesh.instanceMatrix.array];camera.position.set(512,30,-512);clouds.update(camera,35);

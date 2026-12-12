@@ -22,7 +22,13 @@ for(const mobile of [false,true]){
  const field=new SandField();field.stamp(0,-30,1,.3,1);const physics={origin:{x:0,z:0}},photo=new TerrainView(new THREE.Scene(),physics,field,{groundTextures:maps}),plain=new TerrainView(new THREE.Scene(),physics,field);
  const nodes=new Set(),visit=node=>{if(!node?.isNode||nodes.has(node))return;nodes.add(node);for(const child of node.getChildren())visit(child)};
  for(const channel of ['colorNode','normalNode','roughnessNode','aoNode'])visit(photo.material[channel]);
- const samples=[...nodes].filter(n=>n.isTextureNode);assert.equal(samples.length,mobile?14:20,'Sharper height blends reuse the original texture-fetch budget');
+ const samples=[...nodes].filter(n=>n.isTextureNode&&n.value!==photo.tyres.map&&n.value!==photo.tyres.film);
+ assert.equal([...nodes].filter(n=>n.isTextureNode&&n.value===photo.tyres.film).length,1,'Water and clay share one lookup');
+ assert.equal(photo.tyres.film.image.data.byteLength,128*1024,'The residue field costs 128 KiB on both tiers');
+ assert.equal(samples.length,mobile?14:20,'Photographic materials retain the original texture-fetch budget');
+ // TextureNode.depth() keeps a reference to its unsampled base node.
+ assert.equal([...nodes].filter(n=>n.isTextureNode&&n.depthNode&&n.value===photo.tyres.map).length,1,'One extra sample for the local tread mask, shared by colour, roughness and relief');
+ assert.equal(photo.tyres.map.image.data.byteLength,(mobile?192:256)**2*64,'Single-channel tread cache stays within its tier budget');
  assert.equal(new Set(samples.map(n=>n.value)).size,8,'Sand joins the startup-loaded maps without increasing texture samples');
  assert.equal(photo.material.positionNode,null,'Shading relief never changes the route silhouette or wheel support');
  const a=photo.geometry(-2,-32,8,4),b=plain.geometry(-2,-32,8,4);

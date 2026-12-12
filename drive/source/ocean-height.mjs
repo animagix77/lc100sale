@@ -25,8 +25,10 @@ export function riverWakeOffset(depth,wake){const d=Math.max(0,depth);return Mat
 export function waterSurfaceHeight(x,z,time=0,scale=1,wake=0){
  const profile=riverProfile(x,z),river=profile.depth>0&&profile.wet>0;
  if(!river)return waterExists(x,z)?coastalWaterHeight(x,z,time,scale,wake):-Infinity;
- const blend=riverMouthBlend(x),coastal=coastalWaterHeight(x,z,time,scale,wake);
+ const blend=riverMouthBlend(x);
  const inland=riverHeight(x,z,time)+riverWakeOffset(profile.depth,wake);
+ if(blend>=1)return inland;
+ const coastal=coastalWaterHeight(x,z,time,scale,wake);
  return coastal*(1-blend)+inland*blend;
 }
 export function surfaceProfile(mark,speed,ground,time,water=waterSurfaceHeight(mark.x,mark.z,time)){

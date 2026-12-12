@@ -1,4 +1,4 @@
-// Small, permanent rain-filled basins on the muddy route. Coordinates and levels
+// Small, rain-fed basins on the muddy route. Coordinates and levels
 // are surveyed against the terrain; water stays level and its rim stays dry.
 // Keep this module independent of terrain so physical and visible ground share
 // exactly the same bounded depressions, without a circular dependency.
@@ -29,4 +29,12 @@ export function puddleCut(x,z){const p=puddleAt(x,z);return p?p.cut*(1-smooth(.4
 export function puddleDampness(x,z){const p=puddleAt(x,z);return p?1-smooth(.50,1,Math.hypot(x-p.x,z-p.z)/p.radius):0;}
 // Caller supplies the current (possibly rutted) terrain height. Never report
 // water above a dry bank, elsewhere on the route, or outside a finite basin.
-export function puddleHeight(x,z,ground){const p=puddleAt(x,z);return p&&Number.isFinite(ground)&&ground<p.level-.001?p.level:-Infinity;}
+// The maximum level is the surveyed spillway. Lowering the water plane
+// exposes its mud banks while a little water remains in the deepest pools.
+export function puddleDrawdown(runoff=1){return .115*(1-clamp(runoff,0,1));}
+export function puddleHeight(x,z,ground,runoff=1){
+ const p=puddleAt(x,z);
+ if(!p||!Number.isFinite(ground))return -Infinity;
+ const level=p.level-puddleDrawdown(runoff);
+ return ground<level-.001?level:-Infinity;
+}

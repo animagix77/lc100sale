@@ -55,19 +55,39 @@ export class VehicleLights{
   this.beams=[-1,1].map(side=>spot('#ffe3ac',[side*.73,1.08,-2.27],[side*1.5,-.25,-23],48,.40,1.45));
   // Short ray-marched light volumes: integrate a soft cone through coastal air.
   // Fixed 8/12 samples keep the mobile ray-march cost bounded.
-  const vg=new THREE.ConeGeometry(Math.tan(.34)*26,26,16,1,true).translate(0,-13,0);
-  this.volumeMaterial=new THREE.MeshBasicNodeMaterial({color:'#f2ce94',transparent:true,depthWrite:false,depthTest:false,fog:false,side:THREE.BackSide});
-  const eye=modelWorldMatrixInverse.mul(vec4(cameraPosition,1)).xyz,ray=positionLocal.sub(eye),length=ray.length().max(.001),dir=ray.div(length),span=length.min(42),steps=mobile?8:12,step=span.div(steps);
+  const slope=Math.tan(.31),k=slope*slope;
+  const vg=new THREE.ConeGeometry(slope*26,26,20,1,false).translate(0,-13,0);
+  this.volumeMaterial=new THREE.MeshBasicNodeMaterial({color:'#ffe6c4',transparent:true,depthWrite:false,depthTest:false,fog:false,side:THREE.BackSide});
+  const eye=modelWorldMatrixInverse.mul(vec4(cameraPosition,1)).xyz,ray=positionLocal.sub(eye),length=ray.length().max(.001),dir=ray.div(length);
+  // March just the visible section of the beam. Sampling from the lens
+  // all the way to the far wall produces vertical bands in side views.
+  const a=dir.xz.dot(dir.xz).sub(dir.y.mul(dir.y).mul(k));
+  const b=eye.xz.dot(dir.xz).sub(eye.y.mul(dir.y).mul(k));
+  const c=eye.xz.dot(eye.xz).sub(eye.y.mul(eye.y).mul(k));
+  const root=b.mul(b).sub(a.mul(c)).max(0).sqrt();
+  // A chase camera looking down the beam can start behind the cone's apex.
+  // Skip that empty interval too, preserving the short near-lamp gradients.
+  const lens=eye.y.div(dir.y.negate().max(.0001)).max(0);
+  const near=a.greaterThan(.0001).select(b.negate().sub(root).div(a.max(.0001)),float(0)).max(lens);
   const sceneDepth=perspectiveDepthToViewZ(viewportDepthTexture(),cameraNear,cameraFar);
+  const viewCos=cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(dir,0))).z.negate().max(.001);
+  const far=length.min(sceneDepth.negate().div(viewCos)),steps=mobile?8:12;
+  const step=far.sub(near).max(0).min(32).div(steps);
   let optical=float(0);
   for(let i=0;i<steps;i++){
-   const sample=eye.add(dir.mul(length.sub(step.mul(i+.5)))),axial=sample.y.negate(),radius=axial.mul(Math.tan(.34)).max(.001);
-   const radial=float(1).sub(smoothstep(.22,1,sample.xz.length().div(radius))),ends=smoothstep(.1,.65,axial).mul(float(1).sub(smoothstep(18,26,axial)));
+   const sample=eye.add(dir.mul(far.sub(step.mul(i+.5)))),axial=sample.y.negate(),radius=axial.mul(slope).max(.001);
+   // Lamp-local +Z points down. Flatten each fan, with a soft cutoff just
+   // above its axis and a finite source radius for inverse-square falloff.
+   const uv=sample.xz.div(radius),r2=uv.x.mul(uv.x).mul(1.6).add(uv.y.mul(uv.y).mul(3.4));
+   const radial=smoothstep(.01,1,r2).oneMinus().mul(smoothstep(-.39,-.04,uv.y));
+   const ends=smoothstep(.1,.65,axial).mul(smoothstep(16,26,axial).oneMinus());
+   const irradiance=float(1).div(axial.mul(axial).mul(.018).add(1));
    const wisps=sin(sample.x.mul(.7).add(sample.y.mul(.4)).add(sample.z).add(this.volumeTime.mul(.22))).mul(.12).add(.88);
-   const sampleDepth=cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(sample,1))).z,occlusion=smoothstep(sceneDepth,sceneDepth.add(.18),sampleDepth);
-   optical=optical.add(radial.mul(ends).mul(wisps).mul(step).mul(occlusion));
+   optical=optical.add(radial.mul(ends).mul(wisps).mul(irradiance));
   }
-  this.volumeMaterial.opacityNode=float(1).sub(optical.mul(this.volumeDensity).mul(this.head.div(3.8)).negate().exp()).min(.56);
+  const scatter=this.volumeDensity.mul(smoothstep(.06,.16,this.volumeDensity).mul(.37).add(.27));
+  // Keep overlapping shafts translucent without a flat opacity plateau.
+  this.volumeMaterial.opacityNode=optical.mul(step).mul(scatter).mul(this.head.div(3.8)).mul(-3).exp().oneMinus().mul(.30);
   this.volumes=this.beams.map(light=>{const mesh=new THREE.Mesh(vg,this.volumeMaterial);mesh.name='Coastal headlight scattering';mesh.renderOrder=3;mesh.position.copy(light.position);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),light.target.position.clone().sub(light.position).normalize());this.group.add(mesh);return mesh});
   // One economical shadow map keeps logs and dune ridges grounded in the beams.
   if(!mobile){const light=this.beams[0];light.castShadow=true;light.shadow.mapSize.set(512,512);light.shadow.camera.near=.1;light.shadow.bias=-.0002;light.shadow.normalBias=.035;}

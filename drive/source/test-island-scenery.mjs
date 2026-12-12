@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import {IslandScenery,islandBargeGeometry,islandPalmCrownGeometry} from './island-scenery.mjs';
+import {SCENIC_STOPS} from './expedition-details.mjs';
 import {baseHeight} from './terrain.mjs';
 import {inRoadsideClearing} from './roadside-spots.mjs';
 import {ISLANDS,COASTAL_CAMP,BARGE_SITE,islandProfile,coastalRouteDistance} from './coastal-islands.mjs';
@@ -19,14 +20,21 @@ assert(shorelineRocks.filter(p=>p.y<.4).length>10,'Dark partly submerged rocks c
 for(const p of wrack){assert(baseHeight(p.x,p.z)>=.18&&baseHeight(p.x,p.z)<=.82,'Wrack belongs to the tide line, not inland dunes');assert(coastalRouteDistance(p.x,p.z)>6.1,'Washed-up sticks do not obstruct old tyre trails');}
 for(const p of scenery.placements)assert(!inRoadsideClearing(p.x,p.z),'Scenery leaves the stranded vehicles and their occupants clear');
 assert.equal(scenery.obstacleMeshes.length,4);assert.equal(scenery.stats.wrecks,1);
+for(const stop of SCENIC_STOPS.filter(p=>p.coast)){
+ for(const plant of scenery.placements)assert(Math.hypot(plant.x-stop.x,plant.z-stop.z)>5,'Photos have a clear pullout');
+}
 const trunks=scenery.placements.filter(p=>p.kind==='palm');
 assert(Math.max(...trunks.map(p=>p.sy))-Math.min(...trunks.map(p=>p.sy))>.50,'Mature and young palm crowns have genuinely varied heights');
 assert(Math.max(...trunks.map(p=>p.crownSpread))-Math.min(...trunks.map(p=>p.crownSpread))>.30,'Crown fullness varies independently from trunk height');
+assert(trunks.some(t=>t.sy<.65)&&trunks.some(t=>t.sy>1.4),'Juveniles and high mature growth share the same instanced geometry');
+let leaning=0;
 for(const p of trunks){
  scenery.trunks.getMatrixAt(p.index,matrix);const attachment=new THREE.Vector3(.85,7.18,.19).applyMatrix4(matrix);
  scenery.crowns.getMatrixAt(p.index,matrix);vertex.set(.85,7.18,.19).applyMatrix4(matrix);
+ if(Math.hypot(attachment.x-p.x,attachment.z-p.z)>1.5)leaning++;
  assert(vertex.distanceTo(attachment)<.00005,'A wider crown stays attached to its curved trunk');
 }
+assert(leaning>5,'Sea wind bends a subset of mature palms');
 scenery.group.updateMatrixWorld(true);
 const rootRay=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
 for(const p of scenery.placements){

@@ -48,8 +48,12 @@ export class LoosePebbles{
   for(const r of this.active.values()){const v=r.body.linvel();Object.assign(r.incoming,v);}
   this.lastTruck.copy(p);this.snapTyres=false;
  }
- embed(r){
-  const p=r.body.translation(),x=p.x+this.origin.x,z=p.z+this.origin.z;r.rest={x,y:p.y,z,ground:this.field.height(x,z),q:{...r.body.rotation()}};r.embedded=true;r.quiet=0;
+ embed(r,restRotation){
+  // Rapier normalizes on setRotation. Reuse the same input on every wake
+  // or reload, avoiding cumulative float32 drift as ruts change underneath.
+  const q=restRotation??{...r.body.rotation()};
+  if(!restRotation)r.body.setRotation(q,false);
+  const p=r.body.translation(),x=p.x+this.origin.x,z=p.z+this.origin.z;r.rest={x,y:p.y,z,ground:this.field.height(x,z),q};r.embedded=true;r.quiet=0;
   r.body.setLinvel({x:0,y:0,z:0},false);r.body.setAngvel({x:0,y:0,z:0},false);r.body.sleep();
  }
  afterStep(dt){
@@ -72,11 +76,19 @@ export class LoosePebbles{
      // and incoming relative momentum. This represents compliant tyre tread;
      // fixed rocks retain their ordinary suspension/chassis collision path.
      const mass=r.body.mass(),cornerMass=VEHICLE_SETUP.massKg/4,reduced=mass*cornerMass/(mass+cornerMass),incoming=r.incoming;
-     const relative=Math.hypot(v.x-incoming.x,v.y-incoming.y,v.z-incoming.z);
-     impulse=Math.min(impulse,reduced*(1.1*relative+9.81*dt));
+     // Only a closing normal component can transfer impact momentum. When
+     // the suspension ray crosses a ledge the kinematic wheel may jump by
+     // its full travel in a step. Limit that sweep by the actual velocity
+     // at the chassis corner, including body pitch, yaw and roll.
+     const sweep=sign*((incoming.x-v.x)*normal.x+(incoming.y-v.y)*normal.y+(incoming.z-v.z)*normal.z);
+     if(sweep<=0)return;
+     const hub=this.physics.rb.velocityAtPoint(at);
+     const closing=Math.min(sweep,sign*((incoming.x-hub.x)*normal.x+(incoming.y-hub.y)*normal.y+(incoming.z-hub.z)*normal.z));
+     if(closing<=0)return;
+     impulse=Math.min(impulse,reduced*(1.1*closing+9.81*dt));
      this.physics.rb.applyImpulseAtPoint({x:normal.x*impulse*sign,y:normal.y*impulse*sign,z:normal.z*impulse*sign},at,true);
      this.stats.contacts++;this.stats.reactionImpulse+=impulse;
-     this.contactHits.push({id:other.handle,source:'pebble',kind:'rock',impulse,closing:Math.hypot(v.x,v.y,v.z),pan:wheel%2?.65:-.65});
+     this.contactHits.push({id:other.handle,source:'pebble',kind:'rock',impulse,closing,pan:wheel%2?.65:-.65});
     });
    });
   }
@@ -105,7 +117,7 @@ export class LoosePebbles{
   this.origin.x+=x;this.origin.z+=z;this.snapTyres=true;this.beforeStep();
  }
  retire(r){
-  const p=r.body.translation();this.history.delete(r.key);this.history.set(r.key,{x:p.x+this.origin.x,y:p.y,z:p.z+this.origin.z,q:{...r.body.rotation()},moved:r.moved,embedded:r.embedded,ground:r.rest?.ground});
+  const p=r.body.translation();this.history.delete(r.key);this.history.set(r.key,{x:p.x+this.origin.x,y:p.y,z:p.z+this.origin.z,q:r.embedded?r.rest.q:{...r.body.rotation()},moved:r.moved,embedded:r.embedded,ground:r.rest?.ground});
   if(this.history.size>HISTORY)this.history.delete(this.history.keys().next().value);
   this.active.delete(r.key);r.key=null;r.body.setEnabled(false);
  }
@@ -130,7 +142,8 @@ export class LoosePebbles{
    const r=this.pool.find(r=>!r.key&&r.size===size);if(!r)continue;
    const ground=this.field.height(wx,wz);if(this.physics.waterHeight(wx,wz,this.physics.time)>ground+.02)continue;const y=saved?.embedded&&Number.isFinite(saved.ground)?saved.y+ground-saved.ground:Math.max(saved?.y??-Infinity,ground+r.radius*this.bottom+.012);
    const s=surfaceAt(wx,wz),sand=(s.biome==='beach'||s.biome==='dunes')&&s.snow<.1&&s.mud<.1&&s.river<.1&&s.volcanic<.1;
-   Object.assign(r,{key,x,z,moved:saved?.moved??false,sand,soft:s.soft,embedded:false,quiet:0});r.body.setTranslation({x:wx-this.origin.x,y,z:wz-this.origin.z},false);r.body.setRotation(saved?.q??{x:0,y:0,z:0,w:1},false);r.body.setLinvel({x:0,y:0,z:0},false);r.body.setAngvel({x:0,y:0,z:0},false);r.body.resetForces(false);r.body.resetTorques(false);r.body.setEnabled(true);if(sand&&saved?.embedded!==false)this.embed(r);else r.body.wakeUp();this.active.set(key,r);added++;
+   const q=saved?.q??{x:0,y:0,z:0,w:1};
+   Object.assign(r,{key,x,z,moved:saved?.moved??false,sand,soft:s.soft,embedded:false,quiet:0});r.body.setTranslation({x:wx-this.origin.x,y,z:wz-this.origin.z},false);r.body.setRotation(q,false);r.body.setLinvel({x:0,y:0,z:0},false);r.body.setAngvel({x:0,y:0,z:0},false);r.body.resetForces(false);r.body.resetTorques(false);r.body.setEnabled(true);if(sand&&saved?.embedded!==false)this.embed(r,q);else r.body.wakeUp();this.active.set(key,r);added++;
   }
  }
  update(p){

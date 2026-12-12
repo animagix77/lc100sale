@@ -1,34 +1,56 @@
 import * as THREE from 'three/webgpu';
-import {uniform,positionLocal,mix,smoothstep} from 'three/tsl';
+import {uniform,positionLocal,positionWorld,cameraPosition,fog,mix,smoothstep} from 'three/tsl';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
 const wrap=(v,min,size)=>((v-min)%size+size)%size+min;
 export class WeatherView{
  constructor({scene,skyMat,sun,hemi,light,ocean,clouds,mobile=false,reduced=false}){
   Object.assign(this,{scene,sun,hemi,light,ocean,clouds,reduced});this.state={altitude:8,cloud:.2,wind:8,rain:0,snow:0,fog:false};this.time=0;
-  this.top=uniform(new THREE.Color('#49355e'));this.horizon=uniform(new THREE.Color('#f2ad79'));this.low=uniform(new THREE.Color('#ed8a75'));const y=positionLocal.y.div(1200);skyMat.colorNode=mix(mix(this.low,this.horizon,smoothstep(-.03,.025,y)),this.top,smoothstep(.015,.30,y));
-  // A bounded sky aureole adds coastal sunset glare behind the cloud geometry.
-  // It uses the existing sky pass and smoothly fades out in other weather.
+  this.top=uniform(new THREE.Color('#49355e'));this.horizon=uniform(new THREE.Color('#f2ad79'));this.low=uniform(new THREE.Color('#ed8a75'));
   this.haloDirection=uniform(new THREE.Vector3(-430,86,-650).normalize());this.haloStrength=uniform(0);this.haloColor=uniform(new THREE.Color('#ffc17a'));
-  const solarAngle=positionLocal.normalize().dot(this.haloDirection).max(0);
-  skyMat.colorNode=skyMat.colorNode.add(this.haloColor.mul(solarAngle.pow(520).mul(1.25).add(solarAngle.pow(36).mul(.13))).mul(this.haloStrength));
+  this.airRange=uniform(new THREE.Vector2(scene.fog.near,scene.fog.far));
+  this.clearAir=uniform(0);this.lowSun=uniform(0);
+  // The sunward air carries warm light. The opposite horizon grades into dusk.
+  // Sample this same gradient for both the sky dome and the distant terrain.
+  const cool=uniform(new THREE.Color('#a89aba')),warm=uniform(new THREE.Color('#ffad72'));
+  const horizonAt=ray=>mix(this.horizon,mix(cool,warm,smoothstep(-.7,.88,ray.dot(this.haloDirection))),this.lowSun.mul(.7));
+  const skyRay=positionLocal.normalize(),solarAngle=skyRay.dot(this.haloDirection).max(0);
+  // A rose band bridges the apricot horizon and the cool upper sky, avoiding
+  // a grey midpoint where opposing hues would otherwise cancel at sundown.
+  const upper=smoothstep(.005,.35,skyRay.y);
+  const bank=mix(this.low,horizonAt(skyRay),smoothstep(-.06,.01,skyRay.y));
+  const blush=uniform(new THREE.Color('#e68279'));
+  const sky=mix(mix(bank,this.top,upper),blush,upper.mul(upper.oneMinus()).mul(this.lowSun));
+  const aureole=solarAngle.pow(520).mul(1.25).add(solarAngle.pow(26).mul(.22));
+  skyMat.colorNode=sky.add(this.haloColor.mul(aureole).mul(this.lowSun.mul(.66).max(this.haloStrength)));
+  // A shorter optical path above the valley veil preserves layers of distant
+  // ridges. Fog and storms still fully obscure the original visibility cutoff.
+  const delta=positionWorld.sub(cameraPosition),distance=delta.length(),ray=delta.div(distance.max(.01));
+  const height=smoothstep(-.025,.22,ray.y).mul(this.clearAir);
+  const airColor=mix(horizonAt(ray),this.top,height.mul(.75));
+  const range=distance.sub(this.airRange.x).div(this.airRange.y.sub(this.airRange.x).max(1));
+  const relief=height.mul(.43).add(this.clearAir.mul(.08)).mul(smoothstep(.45,2.5,range).oneMinus());
+  this.previousFogNode=scene.fogNode;
+  this.airNode=scene.fogNode=fog(airColor,smoothstep(0,1,range).mul(relief.oneMinus()));
   this.colors={top:new THREE.Color(),horizon:new THREE.Color(),low:new THREE.Color(),light:new THREE.Color(),cloud:new THREE.Color(),water:new THREE.Color(),fill:new THREE.Color(),ground:new THREE.Color()};this.tmp=new THREE.Color();this.stormShade=new THREE.Color();this.direction=new THREE.Vector3();
   this.count=mobile?700:1500;this.positions=new Float32Array(this.count*6);this.seeds=Array.from({length:this.count},()=>[Math.random(),Math.random(),Math.random()]);
   this.rainOffsets=new Float32Array(this.count*3);this.snowOffsets=new Float32Array(this.count*3);
   for(let i=0;i<this.count;i++){const r=this.seeds[i],j=i*3;this.rainOffsets.set([(r[0]-.5)*36,r[1]*24-8,(r[2]-.5)*36],j);this.snowOffsets.set([(r[2]-.5)*36,r[0]*24-8,(r[1]-.5)*36],j);}
   this.previousCamera=new THREE.Vector3();this.cameraDelta=new THREE.Vector3();this.cameraVelocity=new THREE.Vector3();this.velocityTarget=new THREE.Vector3();this.motionReady=false;this.precipTime=0;
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(this.positions,3));this.precip=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:'#cce1ea',transparent:true,opacity:.30,depthWrite:false}));this.precip.frustumCulled=false;scene.add(this.precip);this.flakeDummy=new THREE.Object3D();this.snowflakes=new THREE.InstancedMesh(new THREE.OctahedronGeometry(.045,0),new THREE.MeshBasicMaterial({color:'#f5f8ff',transparent:true,opacity:.8,depthWrite:false}),this.count);this.snowflakes.frustumCulled=false;this.snowflakes.visible=false;scene.add(this.snowflakes);this.set(this.state);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(this.positions,3));this.precip=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:'#cce1ea',transparent:true,opacity:.30,depthWrite:false}));this.precip.frustumCulled=false;scene.add(this.precip);this.flakeDummy=new THREE.Object3D();this.snowflakes=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.031,0),new THREE.MeshBasicMaterial({color:'#f5f8ff',transparent:true,opacity:.8,depthWrite:false}),this.count);this.snowflakes.frustumCulled=false;this.snowflakes.visible=false;scene.add(this.snowflakes);this.set(this.state);
  }
  set(state){
   this.state=state;
   const a=state.altitude??8,c=clamp(state.cloud??.2,0,1),night=1-smooth(-9,-3,a),day=smooth(10,26,a),wet=clamp(Math.max(state.rain||0,state.snow||0),0,1);
   this.nightMix=night;this.stormShade.set('#748e98').lerp(this.tmp.set('#2e3f56'),night);
-  const sunset=['#627b91','#e7c79c','#adad9a'],daylight=['#437fa5','#c2d8df','#97b8c4'],moon=['#101d37','#526680','#253c53'];
+  const sunset=['#4c688d','#edbb8b','#b88a82'],daylight=['#437fa5','#c2d8df','#97b8c4'],moon=['#101d37','#526680','#253c53'];
   ['top','horizon','low'].forEach((key,i)=>this.colors[key].set(sunset[i]).lerp(this.tmp.set(daylight[i]),day).lerp(this.tmp.set(moon[i]),night).lerp(this.stormShade,c*.52+wet*.18));
   this.colors.light.set('#ffca82').lerp(this.tmp.set('#fff1d3'),day).lerp(this.tmp.set('#b4ccef'),night);
   // Warm raking sunlight against cool sky fill keeps the meadow dimensional.
   this.colors.fill.set('#9dbdc9').lerp(this.tmp.set('#83aac9'),night).lerp(this.tmp.set('#b0c3cc'),wet*.5);
   this.colors.ground.set('#655245').lerp(this.tmp.set('#313e49'),night).lerp(this.tmp.set('#4d5651'),wet*.4);
+  // Fresh snow returns cool diffuse light to the shaded side of the truck.
+  this.colors.ground.lerp(this.tmp.set('#a0b5c8'),clamp(state.snow||0,0,1)*.68*(1-night*.78));
   this.colors.cloud.set('#ffe0b6').lerp(this.tmp.set('#e3edf0'),day).lerp(this.tmp.set('#536885'),night).lerp(this.tmp.set('#748895'),c*.48);
   this.day=.12*night+(1-night)*clamp((a+6)/25,.3,1);this.brightness=1-night*.50;
   // Visibility closes continuously as precipitation builds, never on its first drop.
@@ -46,7 +68,9 @@ export class WeatherView{
   // Warm low coastal sun against cool shaded sand/water, with peach haze and
   // mauve upper sky. Storm and manual daylight states retain their own palette.
   const golden=archipelago*(1-day)*(1-night)*(1-weatherVeil)*(1-c*.45);
-  this.coastalSun=golden;
+  this.airTarget=(1-weatherVeil)*(1-fog)*(1-c*.52);
+  this.sunTarget=smooth(-6,3,a)*(1-smooth(10,29,a))*this.airTarget*(1-smooth(.56,.92,c));
+  this.coastalSun=golden*(1-fog)*(1-smooth(.56,.92,c));
   for(const [key,color] of [['top','#635480'],['horizon','#f79966'],['low','#bb7488'],['light','#ffa85e'],['fill','#86a9d0'],['ground','#625257'],['cloud','#ffb482']])this.colors[key].lerp(this.tmp.set(color),golden);
 
   // Broad sky illumination lifts shaded rock without flattening its normals.
@@ -56,21 +80,44 @@ export class WeatherView{
   this.shadowTarget=(.78-c*.43-weatherVeil*.08)*(1-night)+.48*night;
   // PCF radius is in texels: scale with map resolution for equal world softness.
   this.shadowRadiusTarget=(6+c*4+weatherVeil*2)*(this.light.shadow.mapSize.x/2048);
-  this.environmentTarget=(.43-c*.08)*(1-night)+.26*night;
+  this.environmentTarget=(.47-c*.09+golden*.08)*(1-night)+.26*night;
  }
  update(dt,camera,p,renderer){
   const s=this.state,k=1-Math.exp(-dt*.6);this.time+=dt;
   for(const key of ['top','horizon','low'])this[key].value.lerp(this.colors[key],k);
   this.scene.fog.color.lerp(this.horizon.value,k);this.scene.fog.far+=(this.fogFar-this.scene.fog.far)*k;this.scene.fog.near+=(this.fogNear-this.scene.fog.near)*k;
+  this.airRange.value.set(this.scene.fog.near,this.scene.fog.far);
+  this.clearAir.value+=(this.airTarget-this.clearAir.value)*k;
+  this.lowSun.value+=(this.sunTarget-this.lowSun.value)*k;
   this.hemi.color.lerp(this.colors.fill,k);this.hemi.groundColor.lerp(this.colors.ground,k);this.hemi.intensity+=(this.hemiTarget-this.hemi.intensity)*k;
-  this.light.color.lerp(this.colors.light,k);this.light.intensity+=(this.lightTarget-this.light.intensity)*k;
+  // A world-space sun break travels with wind rather than following the camera.
+  const coast=this.ocean.coastalLight;
+  let dim=0;
+  if(coast){
+   const wind=coast.cloud.value;
+   if(!this.reduced)wind.x+=Math.min(.08,dt)*(.68+Math.min(40,s.wind||0)*.12);
+   wind.y+=((.23+.65*(s.cloud||0))*(1-this.nightMix)-wind.y)*k;
+   const x=p.x+this.ocean.origin.value.x-wind.x,z=p.z+this.ocean.origin.value.y-wind.x*.19;
+   const band=Math.sin(x*.055+z*.031+Math.sin(z*.127)*.57)+Math.sin(z*.102-x*.024)*.61+Math.sin(x*.24+z*.17)*.15;
+   dim=wind.y*smooth(-.54,1.14,band);
+   coast.tint.copy(this.colors.light).lerp(this.colors.fill,.43).multiplyScalar(1.18-dim*.42);
+  }
+  this.light.color.lerp(this.colors.light,k);this.light.intensity+=(this.lightTarget*(1-.28*dim)-this.light.intensity)*k;
   this.light.shadow.intensity+=(this.shadowTarget-this.light.shadow.intensity)*k;
   this.light.shadow.radius+=(this.shadowRadiusTarget-this.light.shadow.radius)*k;
   this.scene.environmentIntensity+=(this.environmentTarget-this.scene.environmentIntensity)*k;
-  const y=Math.max(-70,Math.sin(s.altitude*Math.PI/180)*620)*(1-this.nightMix)+200*this.nightMix;this.direction.set(-430,y,-650);
+  const targetY=Math.max(-70,Math.sin((s.altitude??8)*Math.PI/180)*620)*(1-this.nightMix)+200*this.nightMix;
+  this.solarHeight??=targetY;this.solarHeight+=(targetY-this.solarHeight)*k;
+  this.direction.set(-430,this.solarHeight,-650);
   this.haloDirection.value.copy(this.direction).normalize();this.haloStrength.value+=(this.coastalSun-this.haloStrength.value)*k;
-  this.sun.position.copy(camera.position).add(this.direction);this.sun.material.color.lerp(this.tmp.copy(this.colors.light).multiplyScalar(1+this.coastalSun*1.8),k);this.sun.visible=s.cloud<.88&&!s.fog;this.sun.scale.setScalar(1-this.nightMix*.4);
-  this.light.position.set(p.x+this.direction.x*.10,p.y+Math.max(20-14*this.haloStrength.value,y*.12),p.z+this.direction.z*.10);this.light.target.position.set(p.x,p.y,p.z);
+  // The sun disc must outshine its aureole after tone mapping. The night
+  // phase keeps the existing much dimmer, smaller blue moon.
+  const radiance=1+(1-this.nightMix)*(1.4+this.sunTarget*2.4+this.coastalSun*1.4);
+  this.sun.position.copy(camera.position).add(this.direction);
+  this.sun.material.color.lerp(this.tmp.copy(this.colors.light).multiplyScalar(radiance),k);
+  this.sun.visible=s.cloud<.88&&!s.fog;this.sun.scale.setScalar(1-this.nightMix*.4);
+  this.light.position.set(p.x+this.direction.x*.10,p.y+Math.max(20-Math.max(14*this.haloStrength.value,6*this.lowSun.value),this.solarHeight*.12),p.z+this.direction.z*.10);this.light.target.position.set(p.x,p.y,p.z);
+  this.clouds.setSun?.(this.haloDirection.value,this.lowSun.value);
   this.clouds.mesh.material.color.lerp(this.colors.cloud,k);this.cloudCover??=s.cloud;this.cloudCover+=(s.cloud-this.cloudCover)*k;this.clouds.setCover(this.cloudCover);this.clouds.wind=1+s.wind/15;
   this.ocean.skyTop.value.copy(this.top.value);this.ocean.skyHorizon.value.copy(this.horizon.value);this.ocean.sunColor.value.copy(this.colors.light).multiplyScalar((1-s.cloud)*this.day);
   this.ocean.cloudColor.value.copy(this.clouds.mesh.material.color);this.ocean.cloudCover.value=this.cloudCover;
@@ -124,5 +171,5 @@ export class WeatherView{
  // Coordinate shifts and camera cuts must never become a sudden weather gust.
  resetMotion(camera){this.previousCamera.copy(camera.position);this.cameraDelta.set(0,0,0);this.cameraVelocity.set(0,0,0);this.motionReady=true;}
  rebase(x,z){this.previousCamera.x-=x;this.previousCamera.z-=z;}
- dispose(){this.snowflakes.removeFromParent();this.snowflakes.geometry.dispose();this.snowflakes.material.dispose();this.snowflakes.dispose();this.scene.remove(this.precip);this.precip.geometry.dispose();this.precip.material.dispose()}
+ dispose(){if(this.scene.fogNode===this.airNode)this.scene.fogNode=this.previousFogNode;this.snowflakes.removeFromParent();this.snowflakes.geometry.dispose();this.snowflakes.material.dispose();this.snowflakes.dispose();this.scene.remove(this.precip);this.precip.geometry.dispose();this.precip.material.dispose()}
 }

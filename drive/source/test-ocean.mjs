@@ -1,6 +1,34 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import {Ocean} from './ocean.mjs';
+import {Ocean,CoastalLight} from './ocean.mjs';
+for(const mobile of [true,false]){
+ const reflection=new CoastalLight(mobile),camera=new THREE.PerspectiveCamera(),truck=new THREE.Group();
+ const geometry=new THREE.BoxGeometry(),paint=new THREE.MeshBasicMaterial();
+ const hull=new THREE.Mesh(geometry,paint),trunks=new THREE.InstancedMesh(geometry,paint,2);
+ hull.position.y=1;truck.add(hull);trunks.setMatrixAt(0,new THREE.Matrix4().makeTranslation(1,1,1));
+ trunks.setMatrixAt(1,new THREE.Matrix4().makeTranslation(201,1,1));camera.position.y=2;
+ const islands={trunks,group:new THREE.Group()};islands.group.add(trunks);
+ reflection.attach(truck,islands,{});
+ let target='scene',mrt='normal',alpha=.7,draws=0;
+ const color=new THREE.Color(0x315264);
+ const renderer={getRenderTarget:()=>target,getMRT:()=>mrt,getClearAlpha:()=>alpha,
+  setRenderTarget:t=>target=t,setMRT:m=>mrt=m,getClearColor:c=>c.copy(color),
+  setClearColor:(c,a)=>{color.set(c);alpha=a;},
+  render:()=>{assert.equal(target,reflection.target);assert.equal(mrt,null);assert.equal(alpha,0);draws++;}};
+ const near={x:-32,y:0,z:0},far={x:200,y:21,z:0},origin={x:0,z:0},quality={mode:'auto',level:3};
+ const frame=(pos,t)=>reflection.update(renderer,camera,pos,origin,quality,t);
+ frame(far,0);assert.equal(draws,1,'Prime the layout at startup');assert.equal(reflection.strength.value,0);
+ frame(far,.2);assert.equal(draws,1,'Skip distant water');
+ frame(near,.3);assert.equal(draws,2);assert.equal(reflection.strength.value,1);
+ assert.equal(reflection.target.width,mobile?288:544);
+ assert.equal(reflection.parts.find(p=>p.source===trunks).copy.count,1);
+ assert(Math.abs(reflection.parts.find(p=>p.source===hull).copy.matrix.elements[13]+1.36)<1e-6);
+ frame(near,.31);assert.equal(draws,2,'Reuse the projection on intervening frames');
+ origin.x=200;frame(near,.32);assert.equal(draws,3,'Reproject immediately after a rebase');
+ renderer.render=()=>{throw new Error('Interrupted draw')};assert.throws(()=>frame(near,.6),/Interrupted draw/);
+ assert.equal(target,'scene');assert.equal(mrt,'normal');assert.equal(color.getHex(),0x315264);assert.equal(alpha,.7);
+ reflection.dispose();trunks.dispose();geometry.dispose();paint.dispose();
+}
 for(const mobile of [false,true]){
  const scene=new THREE.Scene(),ocean=new Ocean(scene,{mobile});ocean.update({z:0},1,{x:0,z:0});
  const first=ocean.mesh.geometry,p=first.attributes.position;
@@ -24,6 +52,7 @@ for(const mobile of [false,true]){
  assert(ocean.wheelFoam.every(slot=>slot.value.z>.59),'All four wet tires receive gentle foam even at rest');
  physics.speed=8;for(let i=0;i<60;i++)ocean.updateWheelFoam(1/60,physics,1);
  assert(ocean.wheelFoam.every(slot=>slot.value.z<.001),'Moving forward removes tire rings');
+ assert(ocean.wheelImmersion.every(slot=>slot.value>.99),'Contact shading stays with the moving tyres');
  physics.speed=-2;for(let i=0;i<30;i++)ocean.updateWheelFoam(1/60,physics,1);
  assert(ocean.wheelFoam.every(slot=>slot.value.z<.001),'Reverse also keeps rings off');
  physics.speed=0;for(let i=0;i<90;i++)ocean.updateWheelFoam(1/60,physics,1);
@@ -35,6 +64,7 @@ for(const mobile of [false,true]){
  assert.equal(ocean.wheelFoam[0].value.x,-36,'Foam remains at the world-space wheel after rebasing');
  contacts.forEach(c=>c.y=3);for(let i=0;i<90;i++)ocean.updateWheelFoam(1/60,physics,1);
  assert(ocean.wheelFoam.every(slot=>slot.value.z<.001),'Dry tires shed residual foam');
+ assert(ocean.wheelImmersion.every(slot=>slot.value<.001),'No lingering dark marks on dry exit');
  ocean.clear();assert(ocean.wheelFoam.every(slot=>slot.value.z===0),'Recovery/reset clears wheel foam');
 
  assert.equal(scene.children.length,1,'Streaming does not accumulate ocean meshes');ocean.dispose();
@@ -65,3 +95,39 @@ for(const mobile of [false,true]){
  ocean.dispose();
 }
 console.log('Ocean wake cadence: repeated mark batches, four-wheel/mobile budgets, reusable texture and reset passed');
+
+// Verify scheduling and resource reuse without a device. The browser
+// integration check exercises the actual storage textures and WGSL kernels.
+for(const mobile of [true,false]){
+ const ocean=new Ocean(new THREE.Scene(),{mobile});
+ const quality={mode:'auto',level:2};
+ const calls=[];
+ const renderer={backend:{},compute(pair){
+  assert.equal(pair.length,2);
+  calls.push({pair,history:ocean.detail?.history.value});
+ }};
+ ocean.initFluid(renderer,null,quality);
+ assert(!ocean.detail&&calls.length===0,'No storage textures or dispatches on WebGL2');
+ renderer.backend.isWebGPUBackend=true;
+ ocean.initFluid(renderer,null,quality);
+ const g=ocean.detail,tex=g.map;
+ assert.equal(g.size,mobile?128:256);
+ assert.equal(g.map.type,THREE.HalfFloatType);assert.notEqual(g.map,g.back);
+ assert.equal(calls.length,1,'Warm both stages before driving');
+ g.tick(0,0,0,false);assert.equal(calls.length,1,'Dry land costs no compute');
+ const count=(low,t)=>{
+  const start=calls.length;
+  for(let i=0;i<120;i++)g.tick(0,0,t+i/120,true,low);
+  return calls.length-start;
+ };
+ const full=count(false,1);assert.equal(full,mobile?30:60);
+ assert(count(true,2)<full,'Smooth mode reduces dispatches');
+ assert(calls.every(entry=>entry.pair===g.pair)&&g.map===tex);
+ g.tick(3,-3,4,true);
+ assert.deepEqual(g.shift.value.toArray(),[3/g.span,-3/g.span]);
+ assert.equal(calls.at(-1).history,1,'Carry the old patch across a grid shift');
+ ocean.clear();assert.equal(g.amount.value,0);
+ g.tick(0,0,5,true);assert.equal(calls.at(-1).history,0,'No ghost wakes after recovery');
+ ocean.dispose();
+}
+console.log('WebGPU wake budget, reuse, shift, reset and WebGL2 fallback passed');

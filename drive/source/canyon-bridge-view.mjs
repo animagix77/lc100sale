@@ -3,7 +3,7 @@ import {CanyonRiverView} from './canyon-river-view.mjs';
 import * as THREE from 'three/webgpu';
 import {uv,uniform,sin,positionLocal,mix,color,float,smoothstep,mx_noise_float,vec3} from 'three/tsl';
 import {BRIDGE_SPEC as S,bridgeCableHeight} from './canyon-bridge.mjs';
-import {canyonCenterZ,canyonFloor} from './canyon.mjs';
+import {CANYON,canyonCenterZ,canyonFloor} from './canyon.mjs';
 const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),v=new THREE.Vector3(),q=new THREE.Quaternion(),dummy=new THREE.Object3D();
 export class CanyonBridgeView{
  constructor(scene,physics,options={}){
@@ -32,10 +32,20 @@ export class CanyonBridgeView{
   this.riverView=new CanyonRiverView(this.group,this.options);
   // Broad transparent veils sit down in the gorge; the deck remains crisp.
   const mist=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide});const radial=float(1).sub(smoothstep(.05,.5,uv().sub(.5).length()));mist.colorNode=color('#a8bab5');mist.opacityNode=radial.mul(.12);
+  mist.forceSinglePass=true;
   const mistGeo=new THREE.PlaneGeometry(1,1);this.resources.push(mist,mistGeo);for(let i=0;i<4;i++){const m=new THREE.Mesh(mistGeo,mist);m.rotation.x=-Math.PI/2;m.position.set(716+i*38,43+i*3,canyonCenterZ(716+i*38));m.scale.set(160,45,1);this.group.add(m);}
  }
  update(time,camera){
-  this.clock.value=time;this.riverView.update(time,camera);const origin=this.physics.origin;this.group.position.set(-origin.x,0,-origin.z);const truck=this.physics.position();this.group.visible=Math.hypot(truck.x-S.centerX,truck.z-S.centerZ)<520;if(!this.group.visible)return;let logN=0,ropeN=0,knotN=0;
+  this.clock.value=time;
+  const origin=this.physics.origin,truck=this.physics.position();
+  this.group.position.set(-origin.x,0,-origin.z);
+  // The old 520 m radius reached into the meadow. From the west even
+  // the nearest riverbank is still well beyond the fog at that point.
+  const far=this.group.parent?.fog?.far??Infinity;
+  this.group.visible=truck.x+far+48>CANYON.minX&&Math.hypot(truck.x-S.centerX,truck.z-S.centerZ)<520;
+  if(!this.group.visible)return;
+  this.riverView.update(time,camera);
+  let logN=0,ropeN=0,knotN=0;
   const poses=this.physics.bridge.poses(),point=(pose,x,y,z,out)=>out.set(x,y,z).applyQuaternion(q.set(pose.rotation.x,pose.rotation.y,pose.rotation.z,pose.rotation.w)).add(v.set(pose.position.x,pose.position.y,pose.position.z));
   for(const pose of poses){
    for(let j=0;j<10;j++){const z=-1.35+j*.3,r=.15+(Math.sin((pose.index*10+j)*7.7)*.008);point(pose,-2.2,.03,z,a);point(pose,2.2,.03,z,b);this.bar(this.logs,logN++,a,b,r);}

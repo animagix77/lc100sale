@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import {positionGeometry,positionWorld,positionView,cameraWorldMatrix,cameraPosition,vec3,float,sin,smoothstep,mix,color,texture,mx_noise_float,normalize,transformNormalToView,attribute,dot,max,pow,reflect} from 'three/tsl';
+import {positionGeometry,positionWorld,positionView,cameraWorldMatrix,cameraPosition,vec2,vec3,vec4,float,sin,smoothstep,mix,color,texture,mx_noise_float,normalize,transformNormalToView,attribute,dot,max,pow,reflect} from 'three/tsl';
 import {riverZ,riverWidth,riverLevel,riverBounds,riverProfile} from './expedition.mjs';
 import {baseHeight} from './terrain.mjs';
 import {riverRock} from './river-rocks.mjs';
@@ -63,25 +63,37 @@ export class RiverView{
   const wakeHeight=wakeVertex.r.max(depth.mul(-RIVER_WAKE_LIMITS.troughDepth)).min(depth.mul(RIVER_WAKE_LIMITS.crestDepth).min(RIVER_WAKE_LIMITS.crest)).mul(energy);
   const inland=positionGeometry.y.add(ripple).add(wakeHeight),tidalBase=ocean.surfaceNode(positionGeometry.x,positionGeometry.z,bed),tidal=tidalBase.add(ocean.coastalWakeNode(tidalBase.sub(bed),wakeVertex.r));
   const mat=new THREE.MeshPhysicalNodeMaterial({metalness:0,ior:1.333,transparent:true,depthWrite:false,side:THREE.FrontSide});
-  mat.positionNode=vec3(positionGeometry.x,mix(tidal,inland,mouth),positionGeometry.z);
+  // Fine displacement is local to the truck. Reserve room above the bed
+  // for the coarse trough and fade out before the common tidal seam.
+  const detail=ocean.fluidAt?.(world)??vec4(0),slope=ocean.fluidNormal?.(world)??vec2(0);
+  const chop=(ocean.fluidAt?.(positionGeometry.xz).r??float(0)).clamp(depth.mul(-.12),depth.mul(.35)).mul(energy).mul(mouth);
+  mat.positionNode=vec3(positionGeometry.x,mix(tidal,inland,mouth).add(chop),positionGeometry.z);
   const crossChannel=world.y.sub(sin(world.x.sub(140).mul(.025)).mul(10));
   const flowNoise=mx_noise_float(vec3(world.x.add(t.mul(1.25)).mul(1.4),crossChannel.mul(3.2),float(4))).mul(.5).add(.5);
   const fine=mx_noise_float(vec3(world.x.add(t.mul(.85)).mul(3.8),crossChannel.mul(4.8),float(12)));
   // Derivatives use the displaced triangles, including the actual bow wave and
   // bank transition. Small current ripples only add detail to that geometry.
   const geometricNormal=positionView.dFdx().cross(positionView.dFdy()).normalize().transformDirection(cameraWorldMatrix);
-  const normal=normalize(geometricNormal.add(vec3(fine.mul(.018),0,flowNoise.sub(.5).mul(.035)).mul(energy)));
+  const cells=ocean.foamAt(world,vec2(-1.1,0));
+  const scatter=cells.gb.sub(.5).mul(wake.a.max(detail.b).mul(.76).add(.078));
+  const normal=normalize(geometricNormal.add(vec3(fine.mul(.018).add(scatter.x).sub(slope.x.mul(.74)),0,flowNoise.sub(.5).mul(.035).add(scatter.y).sub(slope.y.mul(.74))).mul(energy)));
   mat.normalNode=transformNormalToView(normal);
   const eye=normalize(cameraPosition.sub(positionWorld)),fresnel=pow(float(1).sub(max(dot(eye,normal),0)),5).mul(.72).add(.025),skyRay=reflect(eye.negate(),normal);
   const sky=mix(ocean.skyHorizon,ocean.skyTop,smoothstep(.025,.65,skyRay.y));
   const wetDepth=positionWorld.y.sub(bed).max(0),wetEdge=smoothstep(0,.045,wetDepth);
   const coastalGain=ocean.coastalWakeGainNode(ocean.surfaceNode(world.x,world.y,bed).sub(bed),wake.r),wakeGain=mix(coastalGain,float(1),smoothstep(-48,-28,world.x));
-  const broken=smoothstep(.50,.76,flowNoise),foam=riffle.mul(broken.mul(.56).add(.12)).add(wake.a.mul(smoothstep(.25,.65,flowNoise)).add(smoothstep(.18,.85,wake.r).mul(.24)).mul(energy).mul(wakeGain)).max(ocean.tireFoamNode).min(.92).mul(wetEdge);
+  // The grid advects independent air and sediment concentrations. Foam
+  // breaks at the surface while the slower silt plume clouds the bottom.
+  const aeration=detail.b.mul(smoothstep(.12,.70,flowNoise).mul(.57).add(.42));
+  const silt=smoothstep(.008,.37,detail.g).mul(.89);
+  const broken=smoothstep(.50,.76,flowNoise),mist=smoothstep(.19,.64,cells.r.add(fine.mul(.14)));
+  const white=riffle.mul(broken.mul(.56).add(.12)).add(wake.a.mul(smoothstep(.25,.65,flowNoise)).add(smoothstep(.18,.85,wake.r).mul(.24)).mul(energy).mul(wakeGain));
+  const foam=aeration.max(white).max(ocean.tireFoamNode).mul(mist.mul(.96).add(.25)).min(.93).mul(wetEdge);
   const water=mix(color('#70938a'),color('#225556'),smoothstep(.03,.48,wetDepth));
-  mat.colorNode=mix(water,color('#e0ebe4'),foam);
+  mat.colorNode=mix(mix(water,color('#a47a4a'),silt),color('#e0ebe4'),foam).mul(ocean.waterContactLight);
   mat.emissiveNode=sky.mul(fresnel).mul(.55).mul(ocean.brightness).mul(float(1).sub(foam.mul(.65)));
   mat.roughnessNode=mix(float(.24),float(.38),foam.add(riffle.mul(.2)).min(1));
-  mat.opacityNode=mix(float(.18),float(.69),smoothstep(.025,.48,wetDepth)).add(fresnel.mul(.4)).max(foam.mul(.90)).min(.95).mul(wetEdge).mul(smoothstep(-48,-36,world.x));
+  mat.opacityNode=mix(float(.18),float(.69),smoothstep(.025,.48,wetDepth)).add(fresnel.mul(.4)).max(foam.mul(.90)).max(silt.mul(.96)).min(.95).mul(wetEdge).mul(smoothstep(-48,-36,world.x));
   this.mesh=new THREE.Mesh(geo,mat);this.mesh.receiveShadow=true;this.mesh.renderOrder=1;this.mesh.frustumCulled=false;scene.add(this.mesh);
  }
  update(origin){this.mesh.position.set(-origin.x,0,-origin.z)}

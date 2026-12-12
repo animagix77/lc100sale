@@ -15,7 +15,7 @@ export class Recovery{
   const p=this.physics,q=p.rb.rotation(),up=1-2*(q.x*q.x+q.z*q.z);
   if(this.state!=='roof'&&this.state!=='ground')return 'already';
   const velocity=p.rb.linvel(),speed=Math.hypot(velocity.x,velocity.z),pos=p.position(),old=this.motion[0];
-  const onBridge=wheelLayout.some((_,i)=>p.vehicle.wheelIsInContact(i)&&p.bridge?.has(p.vehicle.wheelGroundObject(i)));
+  const onBridge=p.contactDt&&wheelLayout.some((_,i)=>p.vehicle.wheelIsInContact(i)&&p.bridge?.has(p.vehicle.wheelGroundObject(i)));
   if(onBridge||(Math.abs(pos.x-BRIDGE_SPEC.centerX)<3.2&&Math.abs(pos.z-BRIDGE_SPEC.centerZ)<32&&pos.y>70))return 'bridge';
   const rocking=old&&this.motionTime-old.time>=.5&&Math.hypot(pos.x-old.x,pos.z-old.z)<.65;
   if(speed>2&&!(rocking&&speed<3.5))return 'moving';
@@ -26,12 +26,20 @@ export class Recovery{
   p.rb.setLinvel({x:0,y:0,z:0},true);p.rb.setAngvel({x:0,y:0,z:0},true);p.speed=0;
   for(let i=0;i<4;i++){
    const w=wheelLayout[i],hub=new Vector3(w.x,.06,w.z).applyQuaternion(q).add(p.rb.translation());
-   const contact=p.vehicle.wheelIsInContact(i)?p.vehicle.wheelContactPoint(i):null;
+   const contact=p.vehicle.wheelIsInContact(i)?p.wheelPoint(i):null;
    const x=(contact?.x??hub.x)+p.origin.x,z=(contact?.z??hub.z)+p.origin.z;
    // Probe the physical terrain and obstacles even when suspension has lost contact.
    // Ignore the chassis, gravel-pushing tire shapes, loose debris and sensors.
    // Those are not stable ground; sampling a tire would suspend boards above it.
-   const h=s=>{const wx=x+forward.x*s,wz=z+forward.z*s,top=Math.max(hub.y+.9,(contact?.y??hub.y)+.9),hit=p.world.castRay(new RAPIER.Ray({x:wx-p.origin.x,y:top,z:wz-p.origin.z},{x:0,y:-1,z:0}),20,true,RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC|RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,p.rb,c=>!p.loosePebbles?.handles.has(c.handle));return hit?top-hit.timeOfImpact:p.sand?.height(wx,wz)??hub.y-1;};
+   const h=s=>{
+    const wx=x+forward.x*s,wz=z+forward.z*s,top=Math.max(hub.y+.9,(contact?.y??hub.y)+.9);
+    const hit=p.world.castRay(new RAPIER.Ray({x:wx-p.origin.x,y:top,z:wz-p.origin.z},{x:0,y:-1,z:0}),20,true,RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC|RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,p.rb,c=>!p.loosePebbles?.handles.has(c.handle));
+    // After a rebase, the spatial index can lag the shifted colliders
+    // until the next step. The cached support still has a valid height.
+    if(hit)return top-hit.timeOfImpact;
+    const ground=p.sand?.height(wx,wz)??contact?.y??hub.y-1;
+    return Math.max(ground,contact?.y??ground);
+   };
    const rear=h(-.255),front=h(.895),slope=clamp((front-rear)/1.15,-1.2,1.2),along=forward.clone().setY(slope).normalize(),normal=new Vector3().crossVectors(right,along).normalize();
    const rotation=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right,normal,along.clone().negate()));
    const centerHeight=Math.max(rear+slope*.575,front-slope*.575,h(0)+slope*.32,h(.32));

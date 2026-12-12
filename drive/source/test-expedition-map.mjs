@@ -102,10 +102,46 @@ for(const size of [96,108,120]){
 const roundCanvas=fakeCanvas(108,108),fullCanvas=fakeCanvas(350,642);
 const roundMap=new ExpeditionMap(roundCanvas,{overviewCanvas:fullCanvas,compact:()=>true});
 assert(roundMap.draw(position,0,new WaypointRoute(),{overview:true,force:true}));
-assert(roundCanvas.calls.some(([name])=>name==='clip'),'Round overview clips scenery to its circle');
+assert(roundCanvas.calls.some(([name])=>name==='clip'),'Round dial clips scenery to its circle');
 assert.equal(roundCanvas.calls.filter(([name])=>name==='fillText').length,1,'Tiny map avoids cluttered gate and region labels');
 assert(fullCanvas.calls.filter(([name,text])=>name==='fillText'&&/^\d+$/.test(text)).length===WAYPOINT_COUNT,'Expanded map retains all numbered gates');
 console.log('Portrait map: full-route circular fit, off-route bearing, restrained labels and detailed expanded map passed.');
+
+// The driving dial now keeps the truck as its pivot on every screen. Leave
+// the full route in the overview and preserve true bearings beyond the rim.
+for(const size of [76,96,128,176,216]){
+ const dial=fakeCanvas(size,size),map=new ExpeditionMap(dial,{compact:()=>false});
+ const local=createMapViewport(position,target,size,size);
+ assert(local.round);
+ assert.deepEqual(projectMapPoint(position,local),{x:size/2,y:size/2});
+ const remoteDial=createMapViewport(position,remote,size,size);
+ assert(local.scale>remoteDial.scale,'Nearby targets reveal more terrain detail');
+ const clipped=clampMapMarker(projectMapPoint(remote,remoteDial),remoteDial,size<136?16:28);
+ assert(clipped.clipped);
+ close((clipped.x-size/2)/(clipped.y-size/2),(remote.x-position.x)/(remote.z-position.z));
+ assert(map.draw(position,Math.PI/2,new WaypointRoute(),{force:true}));
+ assert(dial.calls.some(([name,x,y,r])=>name==='arc'&&x===size/2&&y===size/2&&r===size/2));
+ assert(dial.calls.some(([name,angle])=>name==='rotate'&&Math.abs(angle+Math.PI/2)<1e-7));
+ const labels=dial.calls.filter(([name])=>name==='fillText').map(([,text])=>text);
+ if(size<136)assert.deepEqual(labels,['N'],'Small dial avoids overprinting waypoints');
+ else assert.deepEqual(labels,['1','N','E','S','W'],'Desktop dial numbers the active gate and marks the cardinal bearings');
+ for(const call of dial.calls)for(const value of call.slice(1))if(typeof value==='number')assert(Number.isFinite(value));
+}
+
+// A retained contour lattice must scroll and rebase exactly like a fresh
+// draw. Check a diagonal crossing, a negative-coordinate jump and a return.
+{
+ const map=new ExpeditionMap(fakeCanvas(176,176)),route=new WaypointRoute();
+ const samples=map.contours.samples;
+ for(const point of [position,{x:-28,z:-14},{x:665,z:-470},{x:-420,z:-247},position]){
+  const fresh=new ExpeditionMap(fakeCanvas(176,176));
+  assert(map.draw(point,0,route,{force:true})&&fresh.draw(point,0,route,{force:true}));
+  assert.strictEqual(map.contours.samples,samples);
+  assert(samples.byteLength<=2304,'Contour elevation cache stays under 2.25 KiB');
+  assert(map.contours.lines.length>0&&map.contours.lines.length%4===0);
+  assert.deepEqual(map.contours.lines,fresh.contours.lines,'Scrolled contour segments remain stable in world space');
+ }
+}
 
 // The islands are a complete, shorter expedition. The map must neither keep
 // the mainland's count nor fit its remote volcano into the coastal viewport.
@@ -148,3 +184,26 @@ for(const size of [96,108,120]){
 }
 assert.equal(islandRoute.target().name,COASTAL_CAMP.name);assert.equal(getMapProgress(islandRoute).nextLeg,islandRoute.count,'Completed island trip never advances to a nonexistent mainland gate');
 console.log('Coastal map: route-specific bounds/counts, three islands, exposed sandbars, wreck, uncluttered region labels, all checkpoints and completed camp passed in phone/tablet/desktop layouts.');
+
+// Viewpoint progress is independent of expedition state and route selection.
+import {SCENIC_STOPS} from './expedition-details.mjs';
+import {baseHeight} from './terrain.mjs';
+const store=new Map([['com.judgedeanllc.lc100.expedition.v1','keep this journey']]);
+const storage={getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value)};
+const explored=new ExpeditionMap(fakeCanvas(224,180),{storage});
+for(const stop of SCENIC_STOPS){
+ const track={coastal:stop.coast};
+ assert.equal(explored.discover(stop,{coastal:!stop.coast}),null);
+ assert.equal(explored.discover({...stop,x:stop.x+10},track),null,'A drive-by stays optional');
+ assert(explored.summary(stop,track).includes('Hidden view'));
+ assert(Number.isFinite(baseHeight(stop.x,stop.z))&&baseHeight(stop.x,stop.z)>.8);
+ assert.equal(explored.discover(stop,track),stop);
+ assert.equal(explored.discover(stop,track),null,'No repeated notification');
+ assert.equal(explored.vista(stop,track),stop);
+ assert(explored.summary(stop,track).includes(stop.name));
+ assert.equal(new ExpeditionMap(null,{storage}).discover(stop,track),null,'Discovery survives reload');
+}
+assert.equal(store.get('com.judgedeanllc.lc100.expedition.v1'),'keep this journey');
+const offlineMap=new ExpeditionMap(null,{storage:{getItem(){throw Error('disabled')},setItem(){throw Error('disabled')}}});
+assert.equal(offlineMap.discover(SCENIC_STOPS[0],{coastal:true}),SCENIC_STOPS[0],'Discovery works with storage blocked');
+console.log('Six optional photo stops, hints, route separation, persistence and blocked storage passed.');

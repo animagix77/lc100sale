@@ -45,6 +45,8 @@ export class VolcanoHazards{
   const makeBillboards=(count,hex,ember)=>{
    const g=new THREE.PlaneGeometry(1,1);g.setAttribute('hazardOpacity',new THREE.InstancedBufferAttribute(new Float32Array(count),1));
    const mat=new THREE.MeshBasicNodeMaterial({color:hex,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:!ember,fog:!ember});
+   // A camera-facing sheet has no second layer of smoke behind it.
+   mat.forceSinglePass=true;
    const r=uv().sub(.5).length().mul(2),edge=float(1).sub(smoothstep(0,1,r)).pow(ember?1.6:1.4);
    const density=ember?float(1):mx_noise_float(vec3(uv().x.mul(3),uv().y.mul(2),this.clock.mul(.07))).mul(.24).add(.76);
    mat.opacityNode=edge.mul(density).mul(attribute('hazardOpacity','float'));

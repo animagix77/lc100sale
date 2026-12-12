@@ -44,3 +44,111 @@
  .speed strong{font-size:34px}.touch-controls #ebrake{margin-bottom:12px}
 }
 @media(prefers-reduced-motion:reduce){#joystick-knob,.touch-controls #ebrake{transition:none}}
+
+/* Judge Dean LLC — overhead viewfinder diagrams. The dot marks the lens. */
+#camera-dialog.driving-settings{
+ width:min(468px,calc(100vw - 32px));padding:var(--ui-space-5);
+ border-color:var(--ui-border);box-shadow:var(--ui-shadow)
+}
+#camera-dialog .settings-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+#camera-dialog button[data-lens]{
+ position:relative;padding:var(--ui-space-3);text-align:center;
+ border:1px solid var(--ui-border);border-radius:var(--ui-radius-card);
+ transition:background-color var(--ui-motion-fast),border-color var(--ui-motion-fast)
+}
+#camera-dialog button[data-lens][aria-pressed=true]{
+ background:var(--ui-surface-hover);border-color:var(--ui-border-strong);
+ box-shadow:inset 0 0 0 1px var(--ui-border-strong)
+}
+#camera-dialog .lens-plan{
+ display:block;height:48px;width:56px;margin:0 auto var(--ui-space-2);
+ fill:var(--ui-ink);stroke:var(--ui-text-muted);stroke-width:1.5;
+ stroke-linecap:round;stroke-linejoin:round;pointer-events:none
+}
+#camera-dialog .lens-plan *{pointer-events:none}
+#camera-dialog .view-cone{fill:var(--ui-selection);fill-opacity:.27;stroke:var(--ui-selection);stroke-width:1}
+#camera-dialog .lens-plan circle{stroke:none;fill:var(--ui-accent)}
+#camera-dialog [aria-pressed=true] .view-cone{fill-opacity:.65}
+#camera-dialog #photo-enter{display:flex;gap:var(--ui-space-2);align-items:center;justify-content:center}
+#camera-dialog #photo-enter+p{text-align:center;font-size:12px}
+@media(max-width:480px){#camera-dialog.driving-settings{padding:var(--ui-space-4)}}
+@media(max-height:485px) and (orientation:landscape){
+ #camera-dialog.driving-settings{width:min(calc(100vw - 32px),600px);padding:var(--ui-space-3) var(--ui-space-4)}
+ #camera-dialog .settings-options{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #camera-dialog button[data-lens]{padding:var(--ui-space-2) var(--ui-space-1)}
+ #camera-dialog .lens-plan{height:36px;margin-bottom:var(--ui-space-1)}
+ #camera-dialog button[data-lens]>span{display:none}
+}
+
+/* The matte and thirds are HTML overlays. Only the framed pixels are saved. */
+#photo-tools #photo-frame{
+ position:absolute;box-shadow:0 0 0 110vmax #06171dc9,inset 0 0 0 1px var(--ui-border);
+ pointer-events:none
+}
+#photo-tools #photo-frame.thirds::before,#photo-tools #photo-frame.thirds::after{
+ content:"";position:absolute;inset:0 33.33333%;border-inline:1px solid #fff2dc88
+}
+#photo-tools #photo-frame.thirds::after{inset:33.33333% 0;border-inline:0;border-block:1px solid #fff2dc88}
+#photo-tools[data-clean=true] #photo-frame{box-shadow:0 0 0 110vmax #000}
+#photo-tools[data-clean=true] #photo-frame::before,#photo-tools[data-clean=true] #photo-frame::after,
+#photo-tools[data-clean=true] .photo-top,#photo-tools[data-clean=true] .photo-bottom{display:none}
+#photo-tools .photo-top,#photo-tools .photo-bottom{position:relative;align-items:center}
+#photo-tools .photo-overlays{display:flex;gap:var(--ui-space-2)}
+#photo-tools #photo-meta{
+ position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;
+ padding:var(--ui-space-2) var(--ui-space-3);background:var(--ui-surface-overlay);color:var(--ui-text-muted);
+ font:600 11px/1.3 monospace;letter-spacing:1px;text-transform:uppercase;border-radius:var(--ui-radius-control)
+}
+#photo-tools .photo-bottom .photo-actions{
+ position:relative;display:flex;gap:var(--ui-space-3);align-items:center;justify-content:center
+}
+#photo-tools .photo-presets,#photo-tools .photo-adjust{
+ display:flex;align-items:center;padding:var(--ui-space-1);gap:var(--ui-space-1);
+ border-radius:var(--ui-radius-card);background:var(--ui-surface-overlay);
+ box-shadow:inset 0 0 0 1px var(--ui-border),var(--ui-shadow)
+}
+#photo-tools .photo-actions button{padding:0 var(--ui-space-3);min-width:var(--ui-target)}
+#photo-tools .photo-presets button,#photo-tools .photo-adjust button{
+ border-color:transparent;background:transparent;font:600 12px/1.2 monospace
+}
+#photo-tools .photo-adjust button{display:grid;place-items:center;padding:0}
+#photo-tools .photo-adjust #photo-reset{color:var(--ui-selection)}
+#photo-tools #photo-zoom{min-width:38px;text-align:center;font:600 12px/1 monospace}
+#photo-tools button[aria-pressed=true]{
+ background:var(--ui-surface-hover);border-color:var(--ui-border-strong);color:var(--ui-text)
+}
+#photo-tools .photo-actions #photo-save{min-height:52px;padding-inline:var(--ui-space-5)}
+#photo-tools .photo-bottom #photo-status{max-width:100%;color:var(--ui-text)}
+@media(hover:hover){
+ #photo-tools .photo-actions button:hover:not(#photo-save),
+ #camera-dialog.driving-settings button[data-lens]:hover{background:var(--ui-surface-hover);border-color:var(--ui-border-strong)}
+}
+@media(prefers-reduced-motion:no-preference){
+ #photo-tools button{transition:background-color var(--ui-motion-fast),border-color var(--ui-motion-fast)}
+ #photo-tools .photo-top,#photo-tools .photo-bottom{animation:trail-camera-enter var(--ui-motion-panel) var(--ui-ease)}
+}
+@media(max-width:715px){
+ #photo-tools #photo-meta{display:none}
+ #photo-tools .photo-bottom .photo-actions{
+  display:grid;width:min(100%,348px);grid-template-columns:auto 1fr;gap:var(--ui-space-2)
+ }
+ #photo-tools .photo-presets{grid-column:1/-1}
+ #photo-tools .photo-presets button{flex:1;padding:0 var(--ui-space-2)}
+ #photo-tools .photo-actions #photo-save{padding-inline:var(--ui-space-1)}
+}
+@media(max-width:715px) and (orientation:landscape){
+ #photo-tools .photo-bottom .photo-actions{display:flex;width:100%}
+ #photo-tools .photo-presets button{padding:0 var(--ui-space-1);font-size:11px}
+ #photo-tools .photo-actions #photo-save{padding-inline:var(--ui-space-2)}
+}
+@media(max-height:420px) and (min-width:516px){
+ #photo-tools #photo-meta{display:none}
+ #photo-tools .photo-bottom{position:static}
+ #photo-tools .photo-bottom #photo-status{
+  position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 22px);left:50%;transform:translate(-50%,-50%);
+  max-width:calc(100% - 362px - env(safe-area-inset-right) - env(safe-area-inset-left));font-size:11px;padding:4px 8px
+ }
+}
+@media(max-width:515px) and (orientation:landscape){
+ #photo-tools .photo-bottom .photo-actions{display:grid}
+}

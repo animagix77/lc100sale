@@ -10,11 +10,10 @@
 
 .pedal-controls,.stick-steer{display:none}
 #game:not([data-touch-mode=pedals]) .pedal-controls{display:none}
-#game[data-touch-mode=pedals]{--ebrake-size:124px}
-#game[data-touch-mode=pedals] .pedal-controls{position:absolute;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;width:124px;height:84px;pointer-events:auto}
+#game[data-touch-mode=pedals] .pedal-controls{position:absolute;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;width:var(--ebrake-size);height:84px;pointer-events:auto}
 .pedal-controls button{position:relative;width:100%;height:84px;min-width:0;min-height:44px;padding:8px 4px;border:1px solid #f8e2c873;border-radius:8px;background:linear-gradient(to top,#42685e 0 var(--pedal-fill,0%),#172d32e8 var(--pedal-fill,0%) 100%);color:var(--ui-text);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 6px 24px #071a2526}
 .pedal-controls button strong{display:block;font:700 10px/1.3 monospace;letter-spacing:.4px}.pedal-controls button span{display:block;margin-top:7px;font:9px/1.3 Arial,sans-serif;color:var(--ui-text-muted);pointer-events:none}.pedal-controls button.is-active{border-color:var(--ui-accent);box-shadow:inset 0 0 0 1px var(--ui-accent)}
-#game[data-touch-mode=pedals] .touch-controls #ebrake{position:absolute;right:0;bottom:92px;display:flex;flex-direction:row;gap:6px;width:124px;height:44px;min-height:44px;padding:8px;margin:0;border-radius:8px}
+#game[data-touch-mode=pedals] .touch-controls #ebrake{position:absolute;right:0;bottom:92px;display:flex;flex-direction:row;gap:6px;width:var(--ebrake-size);height:44px;min-height:44px;padding:8px;margin:0;border-radius:8px}
 #game[data-touch-mode=pedals] #ebrake svg{display:none}#game[data-touch-mode=pedals] #ebrake strong{font-size:10px;letter-spacing:.3px}#game[data-touch-mode=pedals] #ebrake>span{font-size:8px;letter-spacing:.3px}
 #game[data-touch-mode=pedals] #joystick .stick-up,#game[data-touch-mode=pedals] #joystick .stick-down{display:none}
 #game[data-touch-mode=pedals] .stick-steer{position:absolute;display:block;top:13px;left:0;right:0;text-align:center;font:700 9px monospace;letter-spacing:1.5px;color:#ffeed2b3;pointer-events:none}
@@ -29,56 +28,54 @@
 
 #trail-tip-title{min-height:44px}
 
-/* Mobile advice shares the navigation area. The clearance box stays the same
-   size throughout a drive, including while a warning or its reader is open. */
-#trail-tip-chip { display: none; }
-@media (any-pointer:coarse), (max-width:1050px) and (orientation:portrait), (max-width:700px) {
- #game .destination #trail-tip { display: none; }
- #game.has-trail-tip .waypoint-guide { display: flex; }
- #game .bottom #quip[data-mobile=quiet] { display: none; }
- #game .bottom #quip[data-mobile=notice] { display: block; }
- #trail-tip-chip {
-  z-index: 3;
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  min-width: var(--ui-target);
-  min-height: var(--ui-target);
-  padding: 0 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-surface-overlay);
-  color: var(--ui-text);
-  font: 600 12px/1.3 Arial, sans-serif;
-  touch-action: manipulation;
- }
- #trail-tip-chip:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
- #trail-tip-chip[hidden], .camp-resting #trail-tip-chip, .camp-placing #trail-tip-chip,
- .preview-mode #trail-tip-chip, .menu-open #trail-tip-chip { display: none; }
- @media (prefers-reduced-motion:no-preference) {
-  #trail-tip-chip { transition: opacity .2s ease, display .2s allow-discrete; }
-  #trail-tip-chip[hidden] { opacity: 0; pointer-events: none; }
-  @starting-style { #trail-tip-chip { opacity: 0; } }
- }
-}
-@media (orientation:landscape) {
- @media (any-pointer:coarse), (max-width:700px) {
-  .expedition-map { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .expedition-map #map-open { grid-column: 1; min-height: var(--ui-target); gap: 4px; }
-  #trail-tip-chip { grid-column: 2; padding: 0 8px; border-radius: 0; border-width: 0 0 0 1px; }
-  .expedition-map #map, .expedition-map .map-next { grid-column: 1 / -1; }
- }
-}
-@media (max-width:1050px) and (orientation:portrait) {
- #game { --advice-top: calc(var(--map-top) + var(--map-height) + 8px); --advice-height: 64px; }
- .has-trail-tip .expedition-map { overflow: visible; opacity: 1; visibility: visible; pointer-events: auto; }
- #trail-tip-chip { position: absolute; top: calc(100% + 8px); right: 0; }
- .bottom #quip { top: var(--advice-top); max-height: var(--advice-height); }
- #game:has(#quip[data-mobile=notice]) #trail-tip-chip { display: none; visibility: hidden; }
- #journey-progress { font-size: 8px; }
-}
 @media(max-height:700px) and (orientation:portrait){.driving-settings{padding:18px}.driving-settings section{padding-top:14px;margin-top:14px}.driving-settings h2{font-size:24px}.settings-options button{min-height:60px;padding:9px}}
 @media(max-width:360px){#journey-dialog button.journey-route.has-preview{grid-template-columns:66px minmax(0,1fr) auto;gap:4px 7px}.route-preview{width:66px}.settings-options{grid-template-columns:1fr}.settings-options button{min-height:52px}}
 @media(prefers-reduced-motion:reduce){.driving-settings{animation:none!important;transition:none!important}}
 
 @media(prefers-reduced-motion:no-preference){.driving-settings[open]{animation:menu-arrive var(--ui-motion-panel) var(--ui-ease)}.driving-settings[open]::backdrop{animation:menu-backdrop-arrive 180ms ease-out}}
+
+/* Trail cameras share the existing utility dialog and control hierarchy. */
+#camera-dialog{width:min(calc(100vw - 32px),420px);max-height:calc(100dvh - 32px);padding:20px}
+#camera-dialog header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+#camera-dialog h2{margin:6px 0 16px}
+#camera-dialog button{touch-action:manipulation}
+#camera-dialog .settings-primary{margin-top:16px}
+#camera-dialog p{margin:10px 0 0}
+#camera-dialog [data-lens][aria-pressed=true] span{color:var(--ui-selection)}
+#camera-dialog button>span{pointer-events:none}
+#camera-close,#photo-tools button{border:1px solid var(--ui-border);background:var(--ui-surface-overlay);color:var(--ui-text);border-radius:var(--ui-radius-control);min-height:var(--ui-target);min-width:var(--ui-target);touch-action:manipulation}
+#camera-close{display:grid;place-items:center}
+#game.photo-active>:not(#view):not(#photo-tools){visibility:hidden!important;pointer-events:none!important}
+#photo-tools[hidden]{display:none}
+#photo-tools{position:absolute;inset:0;pointer-events:none;z-index:12;display:flex;flex-direction:column;justify-content:space-between;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#photo-tools button{pointer-events:auto;white-space:nowrap;padding:0 16px;font:600 13px/1.2 Arial,sans-serif}
+#photo-tools button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+#photo-tools .photo-top,#photo-tools .photo-actions{display:flex;justify-content:space-between;gap:6px}
+#photo-tools .photo-actions{justify-content:center}
+#photo-tools .photo-bottom{display:grid;justify-items:center;gap:8px}
+#photo-tools #photo-status{margin:0;padding:6px 10px;border-radius:var(--ui-radius-control);background:var(--ui-surface-overlay);color:var(--ui-text-muted);font:12px/1.4 Arial,sans-serif;text-align:center}
+#photo-tools #photo-save{background:var(--ui-accent);border-color:var(--ui-accent);color:var(--ui-ink)}
+#route-dialog #scenic-summary{position:relative;margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.35;color:var(--ui-text)}
+#scenic-summary::before{content:'';position:absolute;left:2px;top:4px;box-sizing:border-box;width:9px;height:9px;transform:rotate(45deg);border:1.5px solid var(--ui-text)}
+@media (hover:hover){
+ #photo-tools button:hover,#camera-close:hover,#camera-dialog [data-lens]:hover{background:var(--ui-surface-hover)}
+ #photo-tools #photo-save:hover,#camera-dialog #photo-enter:hover{background:var(--ui-accent-hover)}
+}
+@media (max-width:480px){
+ #photo-tools button{padding:0 10px;font-size:12px}
+ #camera-dialog{padding:16px}
+ #camera-dialog [data-lens]{padding:10px}
+}
+@media (max-height:485px) and (orientation:landscape){
+ #camera-dialog{width:min(calc(100vw - 32px),640px);padding:12px 16px}
+ #camera-dialog .settings-options{grid-template-columns:repeat(4,1fr);gap:6px}
+ #camera-dialog [data-lens]{padding:8px}
+ #camera-dialog .settings-primary{margin-top:10px;min-height:44px}
+ #camera-dialog p{font-size:12px;margin-top:8px}
+ #camera-dialog h2{font-size:24px;margin:3px 0 10px}
+ #route-dialog #scenic-summary{font-size:11px;margin-top:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #camera-dialog[open]{animation:trail-camera-enter var(--ui-motion-panel) var(--ui-ease)}
+ @keyframes trail-camera-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}

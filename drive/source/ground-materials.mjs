@@ -56,12 +56,25 @@ export function groundNormal(relief,detailFade=float(1)){
  const dx=positionView.dFdx(),dy=positionView.dFdy(),r1=dy.cross(normalView),r2=normalView.cross(dx),det=dx.dot(r1);
  return normalView.mul(det.abs()).sub(r1.mul(relief.dFdx()).add(r2.mul(relief.dFdy())).mul(det.sign()).mul(detailFade)).normalize();
 }
-export function applyStoneSurface(material,maps,{scale=.65,strength=.025,weathered=false}={}){
+export function applyStoneSurface(material,maps,{scale=.65,strength=.025,weathered=false,stratified=false}={}){
  if(!maps)return;
  const stone=groundSurface(maps,'stone',{scale,triplanar:true}),near=float(1).sub(smoothstep(12,65,cameraPosition.distance(positionWorld)));
  // Retain per-instance weathering/biome tints, without multiplying old vertex paint.
  material.vertexColors=false;material.colorNode=stone.color.mul(2.15);material.roughnessNode=mix(float(.58),float(.96),stone.data.g);material.aoNode=mix(float(1),stone.data.b,.45);
  let relief=stone.data.r.mul(strength);
+ if(stratified||weathered){
+  // Subparallel sediment beds cut by oblique joints. Reuse the stone's
+  // packed height and ambient occlusion instead of another texture lookup.
+  const world=positionWorld.add(maps.origin);
+  const wear=stone.data.r.sub(.5).mul(.24).add(stone.data.b.sub(.5).mul(.06));
+  const bed=world.y.mul(1.36).add(world.x.mul(.12)).sub(world.z.mul(.05)).add(wear);
+  const fault=world.x.mul(.49).add(world.z.mul(.62)).sub(world.y.mul(.16)).add(wear.mul(.57));
+  const seam=v=>float(1).sub(smoothstep(.012,.083,v.fract().sub(.5).abs()));
+  const cut=seam(bed).max(seam(fault).mul(.78)).mul(groundDetailFade(world.xz,1.5)).mul(near);
+  const bands=mix(vec3(.88,.81,.77),vec3(1.10,1.05,.99),bed.mul(.36).fract().sub(.5).abs().mul(2));
+  material.colorNode=material.colorNode.mul(bands).mul(float(1).sub(cut.mul(.5)));
+  relief=relief.sub(cut.mul(.022));
+ }
  if(weathered){
   const world=positionWorld.add(maps.origin),up=smoothstep(.25,.85,normalWorldGeometry.y),patch=mx_noise_float(world.mul(.9)).mul(.5).add(.5);
   // Geometry carries the local biome: moss belongs on sheltered woodland ledges,

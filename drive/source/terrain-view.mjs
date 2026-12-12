@@ -1,7 +1,7 @@
 import {groundSurface,groundNormal,groundDetailFade} from './ground-materials.mjs';
 import {canyonProfile} from './canyon.mjs';
 import * as THREE from 'three/webgpu';
-import {attribute,uniform,positionWorld,vec2,sin,float,smoothstep,mix,vec3,mx_noise_float,cameraPosition,normalWorldGeometry} from 'three/tsl';
+import {attribute,texture,int,uniform,positionWorld,vec2,sin,float,smoothstep,mix,vec3,mx_noise_float,cameraPosition,normalWorldGeometry} from 'three/tsl';
 import {RAPIER} from './physics.mjs';
 import {terrainStreamPriority} from './stream-lookahead.mjs';
 import {baseHeight,shore,smooth,noise,surfaceAt} from './terrain.mjs';
@@ -13,8 +13,174 @@ const basalt=new THREE.Color('#39363b'),trailStone=new THREE.Color('#75646a');
 const wet=new THREE.Color('#655f51'),dry=new THREE.Color('#b8a07c'),shadeColor=new THREE.Color('#82765f'),crest=new THREE.Color('#cabb97');
 // Rut walls catch the sunset; compressed troughs stay visibly darker than untouched sand.
 function rutShade(offset){return offset<0?1-Math.min(.44,-offset*1.6):1+Math.min(.13,offset*.85)}
+// The heightfield keeps the deep, persistent ruts. Fine tread is a local
+// 64 m square of 8 m pages projected onto that same moving surface. Only
+// touched pages upload. Absolute page coordinates survive physics rebases.
+const PAGE=8, PAGES=8, PITCH=.205;
+// Water and clay vary over metres. Keep them on a coarser grid than the
+// tread blocks, sharing the same world-aligned page slots.
+const FILM_SCALE=4,FILM_PAGE=PAGE*FILM_SCALE,FILM_SIZE=FILM_PAGE*PAGES;
+class TyreContacts {
+ constructor(mobile){
+  this.size=mobile?192:256;
+  this.scale=this.size/PAGE;
+  this.pages=Array(PAGES*PAGES).fill(null);
+  this.previous=Array(4).fill(null);
+  this.map=new THREE.DataArrayTexture(new Uint8Array(this.size**2*this.pages.length),this.size,this.size,this.pages.length);
+  this.map.format=THREE.RedFormat;
+  this.map.minFilter=this.map.magFilter=THREE.LinearFilter;
+  this.map.needsUpdate=true;
+  this.film=new THREE.DataTexture(new Uint8Array(FILM_SIZE**2*2),FILM_SIZE,FILM_SIZE,THREE.RGFormat);
+  this.film.minFilter=this.film.magFilter=THREE.LinearFilter;
+  this.film.wrapS=this.film.wrapT=THREE.RepeatWrapping;
+  this.film.needsUpdate=true;
+  this.water=new Float32Array(4);this.clay=new Float32Array(4);
+  this.lastDry=0;
+  this.body=uniform(new THREE.Vector3(0,-1000,0));
+  this.front=uniform(new THREE.Vector2(0,-1));
+  this.contacts=this.previous.map(()=>uniform(new THREE.Vector3(0,-1000,0)));
+ }
+ // Fade before the same texture layer can repeat. Release stale layers even
+ // on grass, in the air or during teleports where there are no new prints.
+ update(local,forward,physics){
+  const {vehicle,origin}=physics;
+  this.body.value.copy(local);
+  this.front.value.set(forward.x,forward.z).normalize();
+  for(let i=0;i<4;i++){
+   const hit=vehicle.wheelIsInContact(i)&&physics.wheelPoint(i);
+   if(hit)this.contacts[i].value.copy(hit);
+   else{this.contacts[i].value.set(0,-1000,0);this.release(i);}
+  }
+  const x=Math.floor((local.x+origin.x)/PAGE),z=Math.floor((local.z+origin.z)/PAGE);
+  if(x===this.x&&z===this.z)return;
+  this.x=x;this.z=z;
+  for(let i=0;i<this.pages.length;i++){
+   const page=this.pages[i];
+   if(page&&(Math.abs(page.x-x)>=PAGES/2||Math.abs(page.z-z)>=PAGES/2)){
+    if(page.damp)this.dryPage(page,0,0);
+    page.data.fill(0);this.pages[i]=null;
+    this.map.addLayerUpdate(i);this.map.needsUpdate=true;
+   }
+  }
+ }
+ page(x,z){
+  const slot=(x&(PAGES-1))+(z&(PAGES-1))*PAGES;
+  let page=this.pages[slot];
+  if(!page||page.x!==x||page.z!==z){
+   const n=this.size**2,data=this.map.image.data.subarray(slot*n,(slot+1)*n);
+   if(page?.damp)this.dryPage(page,0,0);
+   if(page)data.fill(0);
+   page=this.pages[slot]={x,z,data,damp:false};
+  }
+  this.map.addLayerUpdate(slot);
+  return page;
+ }
+ release(wheel){
+  if(wheel===undefined){this.previous.fill(null);this.water.fill(0);this.clay.fill(0)}
+  else this.previous[wheel]=null;
+ }
+ soak(wheel,depth){
+  const immersion=smooth(.02,.20,depth);
+  this.water[wheel]=Math.max(this.water[wheel],.34+.66*immersion);
+  this.clay[wheel]=Math.min(this.clay[wheel],1-immersion);
+  this.release(wheel);
+ }
+ dryPage(page,evaporation,erosion){
+  const start=((page.z&(PAGES-1))*FILM_SIZE+(page.x&(PAGES-1)))*FILM_PAGE*2;
+  const data=this.film.image.data;
+  let live=0;
+  for(let y=0;y<FILM_PAGE;y++){
+   const row=start+y*FILM_SIZE*2;
+   for(let i=row;i<row+FILM_PAGE*2;i+=2){
+    data[i]*=evaporation;data[i+1]*=erosion;
+    live|=data[i]|data[i+1];
+   }
+  }
+  page.damp=live!==0;this.film.needsUpdate=true;
+ }
+ dry(time,rain){
+  const dt=time-this.lastDry;
+  if(dt<.25)return;
+  this.lastDry=time;
+  const water=Math.exp(-dt*(.115-.075*rain)),clay=Math.exp(-dt*(.012+.10*rain));
+  for(const page of this.pages)if(page?.damp)this.dryPage(page,water,clay);
+  for(let w=0;w<4;w++)this.water[w]*=water;
+ }
+ transfer(page,x,z,water,clay){
+  const data=this.film.image.data;
+  const u=(x-page.x*PAGE)*FILM_SCALE,v=(z-page.z*PAGE)*FILM_SCALE;
+  const px=(page.x&(PAGES-1))*FILM_PAGE,pz=(page.z&(PAGES-1))*FILM_PAGE;
+  for(let j=Math.max(0,Math.floor(v-2));j<Math.min(FILM_PAGE,v+2);j++){
+   for(let i=Math.max(0,Math.floor(u-2));i<Math.min(FILM_PAGE,u+2);i++){
+    const k=((j+pz)*FILM_SIZE+i+px)*2;
+    const coverage=255*(1-smooth(.8,4,(i+.5-u)**2+(j+.5-v)**2));
+    data[k]=Math.max(data[k],water*coverage);data[k+1]=Math.max(data[k+1],clay*coverage);
+   }
+  }
+  page.damp=true;this.film.needsUpdate=true;
+ }
+ stamp({wheel,x,z,load,slip,dir},heading,surface){
+  const prev=this.previous[wheel],len=prev?Math.hypot(x-prev.x,z-prev.z):0;
+  const join=len>.001&&len<.52,ax=join?prev.x:x,az=join?prev.z:z;
+  const dx=join?(x-ax)/len:-Math.sin(heading)*dir,dz=join?(z-az)/len:-Math.cos(heading)*dir;
+  const travel=join?len:0,phase=join?prev.phase:0;
+  const scale=this.scale,n=this.size,scuff=Math.min(1,slip*.45);
+  // A spinning tyre can shed material even when the truck is stationary.
+  const worked=Math.max(.17,travel)*(1+scuff*.85);
+  const mud=(surface?.mud||0)*(1-(surface?.snow||0));
+  const clay=this.clay[wheel]=Math.max(mud*Math.min(1,.64+.36*load),this.clay[wheel]*Math.exp(-worked/7));
+  // The puddle mask describes a low spot. Only a measured liquid contact
+  // can load the tyre with water, even during a dry spell in the mud biome.
+  const water=this.water[wheel]*=Math.exp(-worked/4);
+  if(surface?.grass>.3){this.release(wheel);return}
+  this.previous[wheel]={x,z,phase:(phase+travel)%PITCH};
+  const radius=.173+scuff*.025,weight=Math.min(1,.45+.50*load);
+  const left=Math.floor((Math.min(ax,x)-radius)*scale),right=Math.ceil((Math.max(ax,x)+radius)*scale);
+  const top=Math.floor((Math.min(az,z)-radius)*scale),bottom=Math.ceil((Math.max(az,z)+radius)*scale);
+  // A rounded sweep between physics samples, with staggered shoulder lugs
+  // spaced by actual travel. Sliding scrubs out the sharp tread pattern.
+  for(let j=Math.floor(top/n);j<=Math.floor(bottom/n);j++)for(let i=Math.floor(left/n);i<=Math.floor(right/n);i++){
+   const page=this.page(i,j),data=page.data,endX=Math.min(right,(i+1)*n),endZ=Math.min(bottom,(j+1)*n);
+   if(water>.015||clay>.015)this.transfer(page,(ax+x)*.5,(az+z)*.5,water,clay);
+   for(let v=Math.max(top,j*n);v<endZ;v++)for(let u=Math.max(left,i*n);u<endX;u++){
+    const rx=(u+.5)/scale-ax,rz=(v+.5)/scale-az;
+    const along=rx*dx+rz*dz,side=rx*dz-rz*dx,cap=Math.max(0,-along,along-travel);
+    const r2=(side*side+cap*cap*2.5)/(radius*radius);
+    if(r2>=1)continue;
+    const stagger=Math.abs(side)*.58+(side<0?.075:0);
+    const lug=smooth(-.45,.42,Math.cos((along+phase+stagger)*(2*Math.PI/PITCH)));
+    const ink=(.4+.57*lug*(1-scuff)+.38*scuff)*(1-smooth(.57,1,r2))*weight;
+    const k=(v-j*n)*n+u-i*n;
+    const packed=Math.max(data[k],255*ink);
+    const smear=scuff*(1-smooth(.35,.94,r2));
+    data[k]=Math.round(packed+smear*(255*ink-packed));
+   }
+  }
+  this.map.needsUpdate=true;
+ }
+ tread(world){
+  const cell=world.div(PAGE),slot=cell.div(PAGES).fract().mul(PAGES).floor();
+  const ink=texture(this.map,cell.fract()).depth(int(slot.x.add(slot.y.mul(PAGES)))).r;
+  return ink.mul(float(1).sub(smoothstep(15,23,positionWorld.xz.distance(this.body.xz))));
+ }
+ // Occlusion follows the chassis and individual tyre contacts. Vertical
+ // separation suppresses the footprint on the canyon floor or after a jump.
+ shade(){
+  const delta=positionWorld.sub(this.body),front=this.front,right=vec2(front.y,front.x.negate());
+  const body=vec2(delta.xz.dot(right),delta.xz.dot(front)).div(vec2(1.84,3.46)).abs();
+  const field=body.mul(body).dot(body);
+  const cover=float(1).sub(smoothstep(.015,1,field)).mul(float(1).sub(smoothstep(1.1,2.3,delta.y.abs())));
+  let light=float(1).sub(cover.mul(.72));
+  for(const contact of this.contacts){
+   const d=positionWorld.sub(contact);
+   const ellipse=vec3(d.xz.dot(right),d.y,d.xz.dot(front)).div(vec3(.48,.65,.65));
+   light=light.mul(mix(float(.16),float(1),smoothstep(0,1,ellipse.dot(ellipse))));
+  }
+  return light;
+ }
+}
 export class TerrainView{
- constructor(scene,physics,field,{groundTextures=null}={}){this.groundTextures=groundTextures;this.scene=scene;this.p=physics;this.field=field;this.tiles=new Map();this.center='';this.tick=0;this.rutQueue=[];this.clock=uniform(0);this.origin=uniform(new THREE.Vector2());this.cache=new Map();this.pending=new Map();this.needed=new Set();this.farJob=null;this.farHidden=new Set();this.renderOrigin={...physics.origin};this.budget=3;this.focus={x:0,z:0};this.safetyGround=null;
+ constructor(scene,physics,field,{groundTextures=null,coastalLight=null,streamSpawn=false}={}){this.streamSpawn=streamSpawn;this.groundTextures=groundTextures;this.scene=scene;this.p=physics;this.field=field;this.tiles=new Map();this.center='';this.tick=0;this.rutQueue=[];this.clock=uniform(0);this.origin=uniform(new THREE.Vector2());this.cache=new Map();this.pending=new Map();this.needed=new Set();this.farJob=null;this.farHidden=new Set();this.renderOrigin={...physics.origin};this.budget=3;this.focus={x:0,z:0};this.safetyGround=null;
  const world=positionWorld.xz.add(this.origin),z=world.y;
  const coast=float(-36).add(sin(z.mul(.006)).mul(8)).add(sin(z.mul(.019)).mul(3)),islandCoast=attribute('islandCoast','vec3'),d=mix(world.x.sub(coast),islandCoast.y.mul(25),islandCoast.x);
  // Same wash phase as the surf. Persistent damp sand remains after the water retreats.
@@ -87,7 +253,20 @@ export class TerrainView{
   const relief=scan.data.r.mul(.025).add(ripple.mul(.009).mul(dry)).mul(loose.mul(.72).add(.28)).mul(close);
   return {mask,data:scan.data,grainColor,deposits,relief,dry};
  })():null;
- const make=flat=>{const mat=new THREE.MeshStandardNodeMaterial({roughness:1,metalness:0,flatShading:flat});mat.colorNode=attribute('color','vec3').mul(mix(float(1),float(.76),fresh)).mul(stratified).mul(textureShade);mat.roughnessNode=mix(mix(mix(float(.98),float(.30),damp.mul(.75).add(fresh.mul(.25))),float(.47),attribute('surface','vec3').x),float(.075),attribute('surface','vec3').z).mul(clumps.mul(.10).mul(soil).add(.95)).clamp(.06,1);if(photographed){
+ // The same two reservoirs used by the contact solver. Flat, pressed mud
+ // catches standing water first. Steeper ground drains and porous sand
+ // absorbs most of the film. Reuse grain and slope without extra fetches.
+ this.saturation=uniform(0);this.runoff=uniform(0);
+ const exposed=float(1).sub(surface.y.max(detail.z));
+ const rainFilm=this.saturation.mul(exposed).mul(dampPatches.mul(.38).add(.62));
+ const flatBed=smoothstep(.94,.995,normalWorldGeometry.y);
+ const retention=surface.x.max(detail.y.mul(detail.w).mul(.68)).max(surface.z);
+ const channel=attribute('deformation','float').negate().add(grain.mul(.009));
+ const waterline=mix(float(.115),float(.011),this.runoff);
+ const pooled=smoothstep(waterline,waterline.add(.04),channel).max(surface.z.mul(dampPatches));
+ const standing=pooled.mul(this.runoff).mul(flatBed).mul(retention).mul(exposed).mul(close);
+ this.tyres=new TyreContacts(groundTextures?.mobile);
+ const make=(flat,near)=>{const mat=new THREE.MeshStandardNodeMaterial({roughness:1,metalness:0,flatShading:flat});mat.colorNode=attribute('color','vec3').mul(mix(float(1),float(.76),fresh)).mul(stratified).mul(textureShade);mat.roughnessNode=mix(mix(mix(float(.98),float(.30),damp.mul(.75).add(fresh.mul(.25))),float(.47),attribute('surface','vec3').x),float(.075),attribute('surface','vec3').z).mul(clumps.mul(.10).mul(soil).add(.95)).clamp(.06,1);if(photographed){
    const {coverage,albedo,data,wetness,raised,worn}=photographed;
    const photoColor=albedo.mul(textureShade).mul(stratified).mul(mix(float(1.02),float(.58),wetness)).mul(mix(float(1),float(.74),worn));
    mat.colorNode=mix(mat.colorNode,photoColor,coverage.mul(.94));
@@ -107,6 +286,23 @@ export class TerrainView{
   // sunlight. Apply after both the photographic and procedural ground paths.
   mat.colorNode=mat.colorNode.mul(mix(vec3(1),vec3(.76,.81,.87),capillaryWet));
   mat.roughnessNode=mix(mat.roughnessNode,float(.56),capillaryWet);
+  mat.colorNode=mat.colorNode.mul(mix(vec3(1),vec3(.61,.66,.72),rainFilm));
+  mat.roughnessNode=mix(mat.roughnessNode,mat.roughnessNode.mul(.49).max(.16),rainFilm);
+  if(coastalLight){
+   const shade=coastalLight.shade(world);
+   // High ridges catch sky fill while the moving bands cool valley floors.
+   const skylight=smoothstep(30,155,positionWorld.y).mul(close.oneMinus()).mul(.12);
+   mat.colorNode=mat.colorNode.mul(mix(vec3(1),vec3(.61,.72,.88),shade))
+    .add(vec3(.06,.10,.16).mul(skylight));
+   if(near){
+    // The tidal sheen follows wet elevation contours and breaks at each rut.
+    const film=smoothstep(-.38,-.04,positionWorld.y).mul(float(1).sub(smoothstep(.06,.68,positionWorld.y)))
+     .mul(damp).mul(normalWorldGeometry.y.max(0).pow(8));
+    const mirror=coastalLight.sample(vec2(grain,broad).mul(.013),positionWorld.y.add(.18).mul(2));
+    mat.colorNode=mix(mat.colorNode,mirror.rgb,film.mul(mirror.a).mul(.55));
+    mat.roughnessNode=mix(mat.roughnessNode,float(.27),film.mul(.72));
+   }
+  }
   if(!flat){
    let relief=grain.mul(.022).add(clumps.mul(.012).add(grit.mul(.0025).mul(fineFade)).mul(soil)).add(layers.mul(detail.x).mul(.02)).mul(close).mul(float(1).sub(surface.z)).mul(mix(float(1),float(.25),compacted));
    if(photographed){
@@ -116,9 +312,42 @@ export class TerrainView{
     relief=mix(relief,photoRelief,coverage).mul(float(1).sub(surface.z.mul(.92)));
    }
    if(sand)relief=mix(relief,sand.relief,sand.mask);
+   if(near){
+    // Wind-scoured ridges use the existing noise bands. Short lee edges
+    // catch light, then disappear into a blue, polished bed under load.
+    const looseSnow=surface.y.mul(close).mul(compacted.oneMinus());
+    const windLine=world.x.mul(3.8).add(world.y.mul(1.7)).add(broad.mul(5)).add(grain.mul(.42));
+    const drift=sin(windLine).mul(.5).add(.5).pow(4).mul(dampPatches);
+    const crust=drift.mul(.025).add(clumps.mul(.007)).add(grit.mul(grainVisibility).mul(.002));
+    const hollow=smoothstep(-.3,.6,broad.add(grain.mul(.34))).oneMinus();
+    const snowShade=drift.mul(.16).sub(hollow.mul(.13)).add(clumps.mul(.09)).add(grit.mul(grainVisibility).mul(.15));
+    const glazed=compacted.mul(surface.y);
+    relief=relief.add(crust.mul(looseSnow));
+    mat.colorNode=mat.colorNode.mul(snowShade.mul(looseSnow).add(1)).mul(mix(vec3(1),vec3(.72,.84,.98),glazed));
+    mat.roughnessNode=mix(mat.roughnessNode,float(.46),glazed);
+    const tread=this.tyres.tread(world);
+    const residue=texture(this.tyres.film,world.div(PAGE*PAGES)).rg.mul(tread);
+    const water=residue.x,clay=residue.y;
+    // The same lugs press cool hollows into snow, barely scuff bedrock,
+    // or transfer a wet, gradually drying trail out of a ford.
+    const powder=surface.y.clamp(0,1),rock=detail.x.max(detail.z).mul(powder.oneMinus()).clamp(0,1);
+    const impression=tread.mul(rock.mul(.78).oneMinus());
+    const pressedTint=mix(vec3(.52,.49,.46),vec3(.52,.67,.81),powder);
+    mat.colorNode=mat.colorNode.mul(this.tyres.shade()).mul(mix(vec3(1),pressedTint,impression));
+    mat.colorNode=mix(mat.colorNode,mat.colorNode.mul(vec3(.42,.32,.23)).add(vec3(.034,.017,.008)),clay)
+     .mul(mix(vec3(1),vec3(.35,.42,.48),water));
+    mat.roughnessNode=mat.roughnessNode.sub(impression.mul(powder.mul(.18).add(.065))).max(.12);
+    mat.roughnessNode=mix(mat.roughnessNode,mat.roughnessNode.min(.21),water.max(clay.mul(.52)));
+    relief=relief.sub(impression.mul(powder.mul(.007).add(.008)));
+   }
+   // The rising meniscus covers fine grain and tread but keeps the actual
+   // contact surface and the raised berms intact.
+   mat.roughnessNode=mix(mat.roughnessNode,float(.095),standing);
+   mat.colorNode=mat.colorNode.mul(mix(vec3(1),vec3(.56,.64,.69),standing));
+   relief=relief.mul(float(1).sub(standing.mul(.94)));
    mat.normalNode=groundNormal(relief,groundDetailFade(world,groundTextures?3:8));
   }return mat};
- this.material=make(false);this.farMaterial=make(false);this.far=null}
+ this.material=make(false,true);this.farMaterial=make(false,false);this.far=null}
  // Row-sized work units keep procedural terrain off the critical render frame.
  // Only the initial load and explicit teleports drain these synchronously.
  *geometryRows(tx,tz,n=N,size=SIZE,far=false){
@@ -209,8 +438,19 @@ export class TerrainView{
   this.focus={x,z};
   const cx=Math.floor(x/SIZE),cz=Math.floor(z/SIZE),key=`${cx},${cz}`,previous=this.center.split(',').map(Number),teleport=this.center&&(Math.abs(cx-previous[0])>2||Math.abs(cz-previous[1])>2);
   if(!this.center||force||teleport){
-   this.clearTiles();this.center=key;for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){const tx=cx+a,tz=cz+b,k=`${tx},${tz}`,t=this.tile(tx,tz,this.geometry(tx*SIZE,tz*SIZE));this.scene.add(t.mesh);this.tiles.set(k,t);this.collider(t);}
-   this.replaceFar(this.geometry((cx-18)*SIZE,(cz-18)*SIZE,296,1184,true),cx,cz);this.schedule(cx,cz);return;
+   // At spawn, cover the entire driving and opening-camera footprint first.
+   // A 4 m grid fills every other cell until its detailed replacement arrives.
+   const radius=this.streamSpawn?1:2,span=this.streamSpawn&&x>-20&&x<120&&z>-135?8:18;
+   this.clearTiles();this.center=key;
+   for(let b=-radius;b<=radius;b++)for(let a=-radius;a<=radius;a++){
+    const tx=cx+a,tz=cz+b,k=tx+','+tz,t=this.tile(tx,tz,this.geometry(tx*SIZE,tz*SIZE));
+    this.scene.add(t.mesh);this.tiles.set(k,t);this.collider(t);
+   }
+   const metres=(span*2+1)*SIZE;
+   this.replaceFar(this.geometry((cx-span)*SIZE,(cz-span)*SIZE,metres/4,metres,true),cx,cz);
+   this.schedule(cx,cz);
+   if(span<18)this.farJob={cx,cz,rows:this.geometryRows((cx-18)*SIZE,(cz-18)*SIZE,296,1184,true)};
+   return;
   }
   if(key!==this.center){this.center=key;this.schedule(cx,cz);}
   const priority=(tx,tz)=>terrainStreamPriority(tx,tz,x,z,lookahead);
@@ -223,19 +463,28 @@ export class TerrainView{
   // every row of that tile.
   let selected=null,selectedPriority=Infinity;for(const entry of this.pending){const job=entry[1],rank=priority(job.tx,job.tz);if(rank<selectedPriority){selected=entry;selectedPriority=rank;}}
   const selectedDistance=selected?Math.hypot((selected[1].tx+.5)*SIZE-x,(selected[1].tz+.5)*SIZE-z):Infinity;
-  let farAdvanced=false;
+  let firstRow=true;
   while(performance.now()<stop){
-   // Once the driving neighbourhood is built, reserve one budgeted row for
-   // the horizon. Waiting for the entire prefetch ring starved far terrain on
-   // a continuous ascent, even though all nearby wheels already had ground.
-   if(this.farJob&&(!selected||!farAdvanced&&selectedDistance>SIZE*1.5)){const result=this.farJob.rows.next();farAdvanced=true;if(result.done){const {cx,cz}=this.farJob;this.replaceFar(result.value,cx,cz);this.farJob=null;break;}}
-   else if(selected){const [k,job]=selected;job.rows??=this.geometryRows(job.tx*SIZE,job.tz*SIZE);const result=job.rows.next();if(result.done){this.pending.delete(k);this.cache.set(k,this.tile(job.tx,job.tz,result.value));break;}}
+   // A fast crossing can keep a nearby tile pending indefinitely. Give
+   // nearby work first use of alternating slices, then one horizon row
+   // on the next budgeted update. Never borrow time from a later frame.
+   const far=this.farJob,advanceFar=far&&(!selected||firstRow&&(selectedDistance>SIZE*1.5||far.deferred));
+   if(far&&firstRow)far.deferred=!advanceFar;
+   firstRow=false;
+   if(advanceFar){
+    const result=far.rows.next();
+    if(result.done){this.replaceFar(result.value,far.cx,far.cz);this.farJob=null;break;}
+   }
+   else if(selected){
+    const [k,job]=selected;job.rows??=this.geometryRows(job.tx*SIZE,job.tz*SIZE);
+    const result=job.rows.next();if(result.done){this.pending.delete(k);this.cache.set(k,this.tile(job.tx,job.tz,result.value));break;}
+   }
    else break;
   }
   const size=this.tiles.size;this.settle();if(changed||size!==this.tiles.size)this.syncFarHole();this.ensureGround(x,z);
  }
  clearTiles(){this.rutQueue.length=0;this.tick=0;if(this.safetyGround){this.p.world.removeCollider(this.safetyGround.collider,false);this.safetyGround=null;}for(const t of this.tiles.values()){this.scene.remove(t.mesh);t.mesh.geometry.dispose();this.p.world.removeCollider(t.collider,false);}for(const t of this.cache.values())t.mesh.geometry.dispose();this.tiles.clear();this.cache.clear();for(const j of this.pending.values())j.rows?.return();this.pending.clear();this.farJob?.rows.return();this.farJob=null;}
- animate(time){this.groundTextures?.origin.value.set(this.p.origin.x,0,this.p.origin.z);this.clock.value=time;this.origin.value.set(this.p.origin.x,this.p.origin.z);}
+ animate(time){this.saturation.value=this.field.saturation||0;this.runoff.value=this.field.runoff||0;this.tyres.dry(time,this.saturation.value);this.groundTextures?.origin.value.set(this.p.origin.x,0,this.p.origin.z);this.clock.value=time;this.origin.value.set(this.p.origin.x,this.p.origin.z);}
  applyRuts(t){
   const g=t.mesh.geometry,a=g.attributes.position,c=g.attributes.color,{baseHeights,baseColors}=g.userData;let changed=false;
   for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){
@@ -261,7 +510,7 @@ export class TerrainView{
    if(t){if(this.applyRuts(t))this.collider(t);if(budgeted)break;}
   }
  }
- dispose(){this.clearTiles();if(this.far){this.scene.remove(this.far);this.far.geometry.dispose();this.far=null;}this.material.dispose();this.farMaterial.dispose();this.farHidden.clear();this.needed.clear();}
+ dispose(){this.clearTiles();if(this.far){this.scene.remove(this.far);this.far.geometry.dispose();this.far=null;}this.tyres.map.dispose();this.tyres.film.dispose();this.material.dispose();this.farMaterial.dispose();this.farHidden.clear();this.needed.clear();}
  rebase(){
   const dx=this.renderOrigin.x-this.p.origin.x,dz=this.renderOrigin.z-this.p.origin.z;
   for(const t of this.tiles.values()){t.mesh.position.x+=dx;t.mesh.position.z+=dz;const p=t.collider.translation();t.collider.setTranslation({x:p.x+dx,y:p.y,z:p.z+dz});}

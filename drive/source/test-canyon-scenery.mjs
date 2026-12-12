@@ -8,7 +8,12 @@ import {baseHeight} from './terrain.mjs';
 import {routeSample} from './expedition.mjs';
 const scene=new THREE.Scene(),life=new BeachLife(scene,{mobile:true,reduced:true}),matrix=new THREE.Matrix4(),point=new THREE.Vector3();
 let checked=0;for(const at of [{x:665,z:-470},{x:710,z:-470}]){life.refresh(at,{x:0,z:0});for(let i=0;i<life.grass.count;i++){life.grass.getMatrixAt(i,matrix);point.setFromMatrixPosition(matrix);assert(canyonRockMask(point.x,point.z)<=.08,'No grass instance may sprout from exposed canyon rock');checked++;}}
-assert(checked>0,'Soil-covered rims retain vegetation');life.dispose();
+assert(checked>0,'Soil-covered rims retain vegetation');
+for(const z of [-527,-427]){
+ life.refresh({x:665,z},{x:0,z:0});
+ for(const blade of life.grassData)if(Math.abs(blade.z-z)<8)assert(Math.abs(blade.x-665)>2.6,'Wheel lanes at both bridge aprons stay clear');
+}
+life.dispose();
 const parent=new THREE.Group(),river=new CanyonRiverView(parent),positions=river.water.geometry.attributes.position;
 for(let i=0;i<positions.count;i++){const x=positions.getX(i),z=positions.getZ(i),r=canyonRiver(x);assert(Math.abs(positions.getY(i)-r.level)<.00001);assert(Math.abs(z-r.z)<=r.halfWidth+.0001);}
 assert.equal(river.rockMesh.count,264);assert(river.water.geometry.index.count>20000);

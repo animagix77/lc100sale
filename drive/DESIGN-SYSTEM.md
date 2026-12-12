@@ -39,6 +39,18 @@ Secondary actions use a dark teal surface and a pale border. The same hierarchy 
 - Color transitions last 140 ms. Panel entrances last 240 ms and use only composited opacity/translation. Respect reduced motion, keep controls immediately usable, and do not animate text metrics, panel dimensions, or driving HUD positions on key presses.
 - Preserve semantic `button`, `dialog`, `details`, and range controls. Custom appearance must not replace keyboard interaction or accessible names.
 
+## Driving instruments
+
+Keep the next waypoint at upper left and the north-up compass at upper right. The entire compass opens the expedition map. Reserve the center for the truck and the road. On touch screens, keep the steering and brake targets clear of both the camera button and the 4x4 controls in either orientation.
+
+The dial shows speed and automatic gear. Its orange arc tracks engine speed up to 6,000 RPM. In the wheel diagram, solid tires carry weight, outlines show unloaded wheels, and orange marks slip. Pair the diagram with the live Grip, Slip, Lift or Air label so color is never the only cue.
+
+The **4x4** button exposes range, center lock and traction boards without pausing. A trail suggestion can open the same controls automatically. Keep them available for five seconds after the need passes. Respect a manual dismissal until the trail clears and keep a manually opened tray available until the driver closes it.
+
+## Photo mode
+
+The live crop and the saved photo use the same framing. Keep the thirds grid, controls, and crop mask out of exported photos. Hiding the controls preserves the camera angle, zoom and aspect ratio. Recalculate the frame after a screen rotation.
+
 ## Driving messages and camera stability
 
 Messages must never reframe the world. The empty `#driving-view-window` element defines the mobile camera's stable clearance in `portrait-hud.css`. Reserve space for advice and status notices before they appear; observe only that box and the game viewport. Do not derive camera zoom or offsets from live text, transient visibility, or animated card bounds. Orientation and viewport changes still update the clearance.

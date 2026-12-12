@@ -1,6 +1,17 @@
 // Judge Dean LLC — physical suspension travel drives the visible rear axle.
 import * as THREE from 'three/webgpu';
-import {riverZ,riverLevel} from './expedition.mjs';
+import {BARGE_SITE} from './coastal-islands.mjs';
+import {riverZ,riverLevel,VOLCANO} from './expedition.mjs';
+// Optional pullouts sit beyond the driving line. Each has a subject for
+// a first photo angle. Coordinates never replace a checkpoint or a save.
+export const SCENIC_STOPS=Object.freeze([
+ {id:'hull',coast:true,x:-164,z:-200,name:'Wreck beach',hint:'South of the path between Palm cay and Barge bay',subject:BARGE_SITE},
+ {id:'inlet',coast:true,x:-306,z:-277,name:'Golden inlet',hint:'South shore of Driftwood island',subject:{x:-246,z:-257}},
+ {id:'dusk',coast:true,x:-452,z:-250,name:'Last light',hint:'West of Island sunset camp',subject:{x:-511,z:-338}},
+ {id:'meadow',coast:false,x:222,z:-278,name:'Meadow bend',hint:'East of the meadow before the ford',subject:{x:239,z:-336}},
+ {id:'summit',coast:false,x:376,z:-654,name:'Ember skyline',hint:'South of the trail beyond Above the clouds',subject:VOLCANO},
+ {id:'gorge',coast:false,x:642,z:-431,name:'Rope bridge bluff',hint:'Turn west after reaching the far bank',subject:{x:665,z:-470}}
+].map(Object.freeze));
 const rearTrack=1.924;
 
 function buildAxle(truck){

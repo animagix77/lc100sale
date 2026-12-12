@@ -1,44 +1,7 @@
-/* Judge Dean LLC — a quiet portrait HUD, with the full route one tap away. */
-.tools-options{display:contents}.tools #hud-menu{display:none}
-@media(max-width:1050px) and (orientation:portrait){
- #game{--map-width:108px;--map-height:108px;--map-top:calc(max(12px,env(safe-area-inset-top)) + 58px);--hud-edge:14px;--stick-size:136px;--knob-size:56px;--ebrake-size:88px}
- .topbar{padding:max(12px,env(safe-area-inset-top)) var(--hud-edge) 0;align-items:center;z-index:4;background:none}
- .brand{font-size:21px}.tools{position:relative;display:flex;gap:6px}
- .tools #hud-menu,.tools #pause{display:block;min-height:44px;min-width:54px;padding:10px;border-radius:22px;font-size:11px;background:#172d328a}
- .tools #hud-menu[aria-expanded=true]{background:#f2ad79;color:#17292d}
- .tools-options{display:none}
- .menu-open .tools-options{position:absolute;display:grid;grid-template-columns:1fr 1fr;gap:6px;right:0;top:52px;width:220px;padding:10px;border:1px solid #f4dfbb44;border-radius:12px;background:#142b30f5;box-shadow:0 8px 30px #061a2655}
- .tools-options button{min-height:44px;border-radius:7px;font-size:11px}.tools .tools-options #exit{grid-column:1/-1;font-size:11px}.tools #exit:after{content:none}
- .expedition-map{width:var(--map-width);height:var(--map-height);border-radius:50%;background:#142c302b;border-color:#fff1d255;box-shadow:0 2px 12px #071a2526;backdrop-filter:blur(2px)}
- #map{width:100%;height:100%;border-radius:50%}
- .expedition-map .map-next{display:none}
- .map-heading{position:absolute;inset:0;z-index:1;border:0;border-radius:50%;padding:0;background:transparent}
- .map-heading:hover{background:#ffffff0a}.map-heading>span:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .map-heading .map-expand{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:17px;color:#fff0d2;text-shadow:0 1px 4px #102b25}
- .destination{top:calc(var(--map-top) + 3px);left:var(--hud-edge);max-width:calc(100% - var(--map-width) - 42px)}
- .destination>h1,.destination>.eyebrow,.destination>#mission{display:none}
- .destination .waypoint-guide{margin:0;padding:0;gap:8px}.waypoint-guide strong{font-size:9px;letter-spacing:.4px;line-height:1.4}.waypoint-guide b{font-size:17px;margin-top:3px}.waypoint-guide>span:first-child{flex-basis:30px;width:30px;height:30px;background:#17333455}
- .bottom{top:calc(var(--map-top) + 57px);bottom:auto;left:var(--hud-edge);right:auto;max-width:calc(100% - var(--map-width) - 42px)}
- .speed{gap:7px}.speed strong{font-size:28px;min-width:26px;letter-spacing:-1px}.speed span{font-size:9px}.speed small{font-size:8px;white-space:normal;line-height:1.3;margin-top:4px;letter-spacing:0}
- .drive-range{top:auto;bottom:calc(var(--stick-size) + var(--touch-bottom) + 12px);left:var(--hud-edge);right:var(--hud-edge);width:auto;grid-template-columns:96px minmax(0,1fr) 76px;gap:6px;align-items:stretch}
- .drive-range button,.drive-range #center-lock,.drive-range #recover{min-height:44px;padding:8px 3px;font-size:10px;background:#142d328c;backdrop-filter:blur(4px)}
- .drive-range button[aria-pressed=true]{background:#e8aa78d9;color:#17292d}.drive-range #range-note{display:none}
- .touch-controls #ebrake{margin-bottom:0;background:#172d328f}.touch-controls{z-index:2}
- .destination .trail-tip{position:fixed;top:calc(var(--map-top) + var(--map-height) + 12px);left:var(--hud-edge);right:var(--hud-edge);width:auto;max-width:none;margin:0;padding:8px 12px 11px;background:#142a30ed}
- .trail-tip strong{font-size:14px}.destination .trail-tip p{font-size:11px;margin-top:5px}
-}
-
-/* Judge Dean LLC — expedition controls remain small and reachable. */
-#journey-controls{position:absolute;left:28px;bottom:110px;z-index:4;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:440px;font-size:11px}
-#journey-controls button{padding:9px 12px;min-height:40px;border:1px solid #f1d8ad66;border-radius:18px;background:#173237a6;color:#fff0d4;font:inherit}
-#engine-readout{padding:6px;background:#17323788;border-radius:8px;font-size:10px}#ford-status{flex-basis:100%;color:#ffe0a7;text-shadow:0 1px 4px #000}
+/* Judge Dean LLC — expedition, opening and camp overlays. */
 .trail-tip.hint-compact #trail-tip-body{display:none}.trail-tip.hint-compact{padding-bottom:10px}.trail-tip.hint-compact #trail-tip-title:after{content:' · tap to read';font-size:10px;font-weight:400}#trail-tip-title{cursor:pointer;pointer-events:auto;min-height:32px}
 #journey-dialog{color:#f5e5c9;background:#172c31;border:1px solid #e5c79877;border-radius:18px;padding:24px;width:min(90vw,560px);max-height:85dvh;overflow:auto}#journey-dialog::backdrop{background:#08191bbb}#journey-dialog h2{margin-top:0}#journey-dialog p{line-height:1.5;font-size:13px}#journey-dialog button{display:block;text-align:left;width:100%;min-height:48px;margin:8px 0;padding:12px;border-radius:9px;border:1px solid #c5cbbf66;background:#284448;color:#f5e5c9;font:inherit;font-size:13px}#journey-dialog button[aria-pressed=true]{border-color:#ffcb83;background:#436255}#journey-dialog button:disabled{opacity:.5}
 #camp-placement{position:absolute;z-index:8;bottom:24px;left:50%;transform:translateX(-50%);width:min(92vw,440px);padding:16px;background:#132f32ed;border:1px solid #f5d5a477;border-radius:14px;font-size:13px;color:#f7e8cb}#camp-placement p{margin:8px 0}#camp-placement div{display:flex;gap:6px;flex-wrap:wrap}#camp-placement button{min-height:44px;padding:8px 12px;border-radius:8px;background:#38544e;border:1px solid #e3d1aa66;color:#fff4de}#camp-placement button:disabled{opacity:.45}#camp-confirm{background:#6b7150!important}
-@media(max-width:1050px) and (orientation:portrait){#journey-controls{left:14px;bottom:calc(var(--stick-size) + var(--touch-bottom) + 65px);right:14px;max-width:none}#journey-controls button{font-size:10px;min-height:36px;padding:8px}.destination .trail-tip{max-width:380px}#engine-readout{font-size:9px}}
-@media(max-height:600px) and (orientation:landscape){#journey-controls{bottom:78px;left:14px;max-width:300px}#engine-readout{display:none}.trail-tip{max-width:250px!important}}
-
-@media(max-width:1050px) and (orientation:portrait){.bottom{display:block;width:180px;max-width:calc(100% - 160px)}.desktop-help{display:none}.bottom #quip{display:block;position:fixed;left:14px;top:190px;max-width:min(340px,calc(100vw - 28px));padding:7px 10px;background:#152e3288;border-radius:8px;font-size:11px;line-height:1.4}.has-trail-tip .bottom #quip{display:none}.speed small{max-width:150px}.brand small{display:none}}
 .camp-placing .drive-range,.camp-placing .touch-controls,.camp-placing #journey-controls,.camp-placing .bottom,.camp-placing .destination,.camp-placing .expedition-map{display:none!important}
 
 /* Judge Dean LLC — the completed expedition keeps one compact next-step line. */
@@ -98,104 +61,299 @@
 .camp-resting #camp-drive{display:block;background:transparent}
 .camp-resting #camp-objective{order:-1;text-align:center;font-size:12px;padding-bottom:5px}
 @media(max-height:600px) and (orientation:landscape){#camp-placement{left:auto;right:16px;transform:none;width:min(42vw,400px);max-height:calc(100dvh - 70px);overflow:auto}#camp-placement .camp-adjust{grid-template-columns:repeat(5,1fr)}#camp-placement #camp-rotate{grid-column:auto;min-height:44px}#camp-placement #camp-placement-status{min-height:0;margin:6px 0}}
-
-/* Judge Dean LLC — landscape touch actions occupy the lane between the thumbs. */
-@media(orientation:landscape){
- @media(any-pointer:coarse),(max-width:700px){
-  #journey-controls{left:calc(var(--stick-size) + max(var(--hud-edge),env(safe-area-inset-left)) + 24px);right:calc(var(--ebrake-size) + max(var(--hud-edge),env(safe-area-inset-right)) + 24px);bottom:var(--touch-bottom);width:auto;max-width:440px;gap:6px}
-  #journey-controls button{min-height:44px}
-  .bottom{right:auto;max-width:440px}
-  #ford-status:empty{display:none}
-  @media(max-height:600px){
-   #journey-controls{bottom:calc(var(--touch-bottom) + 56px);max-width:348px}
-   .drive-range{top:auto;bottom:var(--touch-bottom);left:calc(var(--stick-size) + max(var(--hud-edge),env(safe-area-inset-left)) + 24px);right:calc(var(--ebrake-size) + max(var(--hud-edge),env(safe-area-inset-right)) + 24px);width:auto;max-width:348px;grid-template-columns:minmax(88px,1fr) minmax(90px,1.1fr) minmax(72px,.85fr);gap:6px}
-   .drive-range button,.drive-range #center-lock,.drive-range #recover{min-height:44px}
-   .bottom{left:calc(var(--stick-size) + max(var(--hud-edge),env(safe-area-inset-left)) + 24px);right:calc(var(--ebrake-size) + max(var(--hud-edge),env(safe-area-inset-right)) + 24px);bottom:calc(var(--touch-bottom) + 140px);top:auto;max-width:348px;gap:10px}
-   .bottom #quip{display:none}
-  }
- }
-}
-
-/* Judge Dean LLC — flow the mobile rows together, including recovery feedback. */
-.driving-hud{display:contents}
-.drive-range #center-lock[aria-pressed=false]{background:#18353bef;color:#fff2d9;border-color:#cedbd3aa}
-.drive-range #center-lock[aria-pressed=true]{background:#f2ad79;color:#17292d;border-color:#ffcf9e;font-weight:700;box-shadow:inset 0 0 0 1px #ffe2bb55}
-#ford-status:empty{display:none}
-@media(max-width:1050px) and (orientation:portrait){
- #game:not(.camp-resting):not(.camp-placing) .driving-hud{display:grid;grid-template-columns:var(--stick-size) minmax(0,1fr) var(--ebrake-size);gap:12px;position:absolute;left:var(--hud-edge);right:var(--hud-edge);bottom:var(--touch-bottom);z-index:4;pointer-events:none}
- #game:not(.camp-resting):not(.camp-placing) .driving-hud .drive-range,#game:not(.camp-resting):not(.camp-placing) .driving-hud #journey-controls{position:static;width:100%;max-width:none;margin:0;pointer-events:auto}
- #game:not(.camp-resting):not(.camp-placing) .driving-hud .drive-range{grid-column:1/-1}
- #game:not(.camp-resting):not(.camp-placing) .driving-hud #journey-controls{grid-column:2;min-height:var(--stick-size);max-width:140px;justify-self:center;flex-direction:column;flex-wrap:nowrap;justify-content:flex-end;align-items:stretch;gap:6px}
- .driving-hud #journey-controls button{min-height:44px;padding:7px 3px;font-size:10px;line-height:1.2}
- .driving-hud #engine-readout{order:-1;text-align:center;white-space:nowrap;padding:4px 0;font-size:9px}
- .driving-hud #ford-status{font-size:10px;line-height:1.3}
- .drive-range #center-lock{font-size:11px;line-height:1.3}
- .drive-range #recover{font-size:11px}
- #recovery-status{font-size:11px;line-height:1.35}
-}
-/* Advice can replace the map without relocating the speed readout. */
-@media(max-width:700px) and (orientation:portrait){
- .expedition-map{transition:opacity .24s ease,visibility .24s}
- .has-trail-tip .expedition-map{opacity:0;visibility:hidden;pointer-events:none}
- .bottom{top:calc(max(12px,env(safe-area-inset-top)) + 2px);left:96px;width:90px;max-width:90px}
- .speed small{max-width:54px}
-}
-@media(prefers-reduced-motion:reduce){.expedition-map{transition:none}}
-
-@media(orientation:landscape) and (max-height:600px){
- @media(any-pointer:coarse),(max-width:700px){
-  #game:not(.camp-resting):not(.camp-placing) .driving-hud{display:flex;flex-direction:column-reverse;gap:8px;position:absolute;left:calc(var(--stick-size) + max(var(--hud-edge),env(safe-area-inset-left)) + 24px);right:calc(var(--ebrake-size) + max(var(--hud-edge),env(safe-area-inset-right)) + 24px);bottom:var(--touch-bottom);max-width:348px;z-index:4;pointer-events:none}
-  #game:not(.camp-resting):not(.camp-placing) .driving-hud .drive-range,#game:not(.camp-resting):not(.camp-placing) .driving-hud #journey-controls{position:static;width:100%;max-width:none;margin:0;pointer-events:auto}
-  .bottom{top:14px;bottom:auto;left:96px;right:auto;width:80px;max-width:80px}
-  .bottom .speed small{display:none}
- }
-}
-
 /* Judge Dean LLC — stable driving composition, independent of message text.
    This empty, noninteractive box shares the HUD's responsive dimensions. Its
    bounds are the camera contract; no live text is measured by the camera. */
 #driving-view-window{display:none;position:absolute;pointer-events:none;visibility:hidden}
-#game{--advice-height:168px;--status-height:48px}
 .trail-tip{contain:layout paint;pointer-events:auto;overflow-y:auto;overscroll-behavior:contain}
 [data-scroll-message]:focus-visible{outline:2px solid var(--ui-focus,#ffd2a4);outline-offset:3px}
+
+/* Judge Dean LLC — fixed corners leave the trail and truck clear. */
+#game{
+ --rim:24px;--left:max(var(--rim),env(safe-area-inset-left));--right:max(var(--rim),env(safe-area-inset-right));
+ --top:max(16px,env(safe-area-inset-top));--foot:max(22px,env(safe-area-inset-bottom));
+ --glass:rgba(12,32,36,.86);--hair:1px solid #d6e5dc42;--lift:0 3px 16px #07171e24;
+ --dial:124px;--dial-text:11px;--map-width:176px;--map-top:calc(var(--top) + 60px);
+ --nav-y:var(--map-top);--nav-width:264px;--dash-y:calc(var(--nav-y) + 80px);
+ --gap:8px;--tools-height:52px;--stick-size:154px;--knob-size:62px;--ebrake-size:100px;
+}
+#game :is(.cluster,.destination,.expedition-map,.driving-hud,.bottom,.topbar){user-select:none;-webkit-user-select:none}
+#game :is(.tools,#driving-hud) button>*{pointer-events:none}
+#game .topbar{inset:var(--top) var(--right) auto var(--left);height:44px;z-index:15;padding:0;align-items:center;pointer-events:none;background:none}
+#game .brand{display:flex;align-items:baseline;font:900 italic 25px/1 Arial,sans-serif;letter-spacing:-1.2px;text-shadow:0 1px 6px #0a2022a8;color:var(--ui-text)}
+#game .brand span{color:var(--ui-accent)}
+#game .brand small{display:inline-block;margin-left:14px;font:700 10px/1.3 monospace;letter-spacing:2px}
+#game .tools{position:relative;display:flex;align-items:center;gap:8px;pointer-events:auto}
+#game .tools :is(#hud-menu,#pause){
+ display:flex;align-items:center;justify-content:center;gap:8px;border:var(--hair);border-radius:var(--ui-radius-control);
+ width:auto;min-width:44px;height:44px;padding:0 14px;background:var(--glass);box-shadow:var(--lift);font:600 13px Arial;backdrop-filter:none
+}
+#game .tools #pause{width:44px;padding:0}
+#game .tools #hud-menu[aria-expanded=true]{border-color:var(--ui-border-strong);background:var(--ui-surface-raised)}
+#game .tools-options{display:none}
+#game .menu-open .tools-options{
+ display:grid;position:absolute;inset:calc(100% + 8px) 0 auto auto;gap:6px;grid-template-columns:1fr 1fr;width:min(292px,100vw - var(--left) - var(--right));
+ background:var(--ui-surface-overlay);border:var(--hair);border-radius:var(--ui-radius-card);padding:10px;box-shadow:var(--lift);
+ max-height:calc(100dvh - var(--top) - var(--foot) - 52px);overflow-y:auto;overscroll-behavior:contain
+}
+#game .tools-options button{padding:8px 6px;min-height:48px;font:600 13px/1.2 Arial;backdrop-filter:none}
+#game .tools-options button::after,#game .tools-options button::before{content:none}
+#game .tools-options button[aria-pressed=true]{color:var(--ui-selection);border-color:var(--ui-selection)}
+#game .destination{position:absolute;inset:var(--nav-y) auto auto var(--left);width:var(--nav-width);max-width:none;z-index:4;color:var(--ui-text);text-shadow:none}
+#game .destination>:is(.eyebrow,h1,#mission){display:none}
+#game .destination .waypoint-guide{
+ display:flex;align-items:center;gap:12px;width:100%;max-width:none;padding:12px 14px;margin:0;text-shadow:none;
+ background:var(--glass);border:var(--hair);border-radius:var(--ui-radius-card);box-shadow:var(--lift)
+}
+#game #waypoint-arrow{
+ display:grid;place-items:center;width:42px;height:42px;flex:none;border:1px solid var(--ui-accent);
+ background:#f2a45f15;border-radius:50%;color:var(--ui-accent);transition:none
+}
+#game #waypoint-arrow svg{width:24px;height:24px;transform:none}
+#game .waypoint-guide>span:last-child{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:3px 8px;min-width:0;flex:1}
+#game #waypoint-distance{display:block;margin:0;font:700 20px/1.1 Arial;color:var(--ui-text);letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+#game #waypoint-name{display:block;grid-row:2;grid-column:1/-1;color:var(--ui-text);font:600 14px/1.22 Arial;letter-spacing:0;text-transform:none;overflow-wrap:anywhere;margin:0}
+#game #journey-progress{display:block;grid-row:1;grid-column:2;margin:0;text-align:right;font:10px/1.15 monospace;color:var(--ui-selection);letter-spacing:0}
+#game #trail-tip{width:min(292px,32vw);margin:10px 0 0;max-height:calc(100dvh - var(--top) - var(--foot) - 298px);overflow:auto;pointer-events:auto;border-radius:var(--ui-radius-card);background:var(--glass)}
+#game #trail-tip[hidden]{display:none}
+#game .expedition-map{
+ display:block;position:absolute;inset:var(--map-top) var(--right) auto auto;width:var(--map-width);height:var(--map-width);
+ padding:0;margin:0;border:0;overflow:visible;background:none;box-shadow:none;opacity:1;pointer-events:none;z-index:3;backdrop-filter:none
+}
+#game .expedition-map #map{display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:50%;border:var(--hair);box-shadow:var(--lift);pointer-events:none;opacity:.94}
+#game .expedition-map .map-next,#game #map-open>span:not(.map-expand),#trail-tip-chip{display:none}
+#game #map-open{display:block;position:absolute;z-index:2;inset:0;height:100%;width:100%;min-height:44px;background:transparent;border:0;border-radius:50%;padding:0;pointer-events:auto}
+#game #map-open:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-3px}
+#game .map-expand{position:absolute;display:grid;place-items:center;right:3%;bottom:3%;height:28px;width:28px;border-radius:50%;background:var(--ui-surface);color:var(--ui-text);border:var(--hair)}
+#game .map-expand svg{width:16px;height:16px}
+#game #map-open:hover .map-expand{background:var(--ui-surface-hover);color:var(--ui-accent)}
+
+/* The instrument dial and the grip indicator never receive driving taps. */
+.cluster{position:absolute;inset:auto auto var(--foot) var(--left);display:flex;align-items:center;color:var(--ui-text);pointer-events:none;z-index:3;font:var(--dial-text)/1.15 monospace;isolation:isolate}
+.tachometer{position:relative;flex:none;width:var(--dial);height:var(--dial)}
+.tachometer svg{display:block;width:100%;height:100%;fill:none;stroke:var(--ui-text);stroke-width:1}
+.tachometer .dial-face{fill:#10262bf2;stroke:#fff2dc70}
+#rpm-ticks{stroke:#fff2dcb5;stroke-width:1.25}
+.tachometer .dial-track,#rpm-arc{stroke-width:4;stroke:#c4d3ce3d}
+#rpm-arc{stroke:var(--ui-accent);stroke-linecap:round}
+#game .tachometer .speed{position:absolute;inset:12% 0 17%;display:flex;gap:1px;align-items:center;justify-content:center;flex-direction:column}
+#game .tachometer .speed #speed{font:700 calc(var(--dial)*.375)/.95 Arial,sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums;min-width:0;color:var(--ui-text);text-align:center}
+#game .tachometer .speed span{font:600 max(8px,calc(var(--dial)*.085))/1 monospace;letter-spacing:.13em;color:var(--ui-text-muted)}
+.tachometer .gear{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);color:var(--ui-accent);font:bold max(11px,calc(var(--dial)*.13))/1 monospace}
+.cluster::before{content:'';position:absolute;z-index:-1;inset:13% 0 13% 25%;background:var(--glass);border:var(--hair);border-radius:0 var(--ui-radius-card) var(--ui-radius-card) 0;box-shadow:var(--lift)}
+.instrument-strip{display:grid;margin-left:12px;gap:5px;width:122px;letter-spacing:.045em;text-transform:uppercase;color:var(--ui-text-muted)}
+.drive-stats{display:flex;align-items:center;gap:7px;font-weight:700;letter-spacing:.02em}
+#range-state{color:var(--ui-selection)}
+#cruise-state{color:var(--ui-accent);font-size:9px}
+.engine-speed{font-weight:600}
+#rpm{font:700 19px/1 Arial;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ui-text)}
+#surface{white-space:nowrap;font-weight:500;font-size:1em;letter-spacing:0}
+.grip{padding:0 12px;display:grid;gap:4px;justify-items:center;border-left:1px solid #c4d3ce44;color:var(--ui-text-muted)}
+.grip span{font:700 .9em/1 monospace;letter-spacing:.09em;text-transform:uppercase}
+.grip svg{width:30px;fill:none;stroke:currentColor;stroke-width:1.7}
+.grip rect{stroke:none;fill:var(--ui-text-muted)}
+.grip rect[data-state=slip]{fill:var(--ui-accent)}
+.grip rect[data-state=lift]{fill:none;stroke:#c4d3ce88}
+.grip:has([data-state=slip]) span{color:var(--ui-accent)}
+
+/* A pinned tray and terrain suggestions use the exact same controls. */
+#driving-hud{display:contents}
+#game:not(.camp-resting) #journey-controls,#traction-controls{
+ position:absolute;inset:auto var(--right) var(--foot) auto;z-index:5;
+ display:flex;gap:4px;align-items:stretch;max-width:none;width:auto;padding:4px;
+ background:var(--glass);border:var(--hair);border-radius:var(--ui-radius-card);box-shadow:var(--lift);pointer-events:auto
+}
+#game #journey-controls button,#game #traction-controls button{
+ display:flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;
+ border:1px solid transparent;border-radius:var(--ui-radius-control);background:transparent;padding:0 11px;
+ color:var(--ui-text);font:600 13px/1.15 Arial,sans-serif;white-space:nowrap;letter-spacing:0;touch-action:manipulation
+}
+#game #journey-controls .ui-icon{color:var(--ui-selection)}
+#game #journey-controls #drive-tools[aria-expanded=true]{border-color:var(--ui-border-strong);background:var(--ui-surface-raised)}
+#game #traction-controls{bottom:calc(var(--foot) + 62px)}
+#game #traction-controls [role=group]{display:flex;gap:4px}
+#game #traction-controls button{padding:0 12px;border:var(--hair);color:var(--ui-text);background:var(--ui-surface-raised);font:700 12px/1.2 monospace}
+#game #traction-controls button[aria-pressed=true]{background:var(--ui-selection);color:var(--ui-ink);border-color:transparent}
+#game #traction-controls button.suggested-control{border-color:var(--ui-accent);box-shadow:inset 0 0 0 1px var(--ui-accent)}
+#game #traction-controls :is(#range-note,#lock-help),#game #engine-readout,#game #traction-controls[hidden],#game:not(.camp-resting) #journey-controls :is(#camp-drive,#camp-objective){display:none}
+#game #traction-controls #recover{min-width:92px;white-space:normal}
+#game #recover #recovery-label{color:inherit;font:inherit}
+#game.camp-resting #journey-controls{display:flex;position:absolute;z-index:5;flex-wrap:wrap;gap:6px}
+#game.camp-resting #journey-controls #journey-plan{background:var(--ui-accent);color:var(--ui-ink)}
+#game.camp-resting #journey-controls #journey-plan svg{display:none}
+.camp-resting :is(.cluster,#drive-tools),.camp-placing .cluster,.preview-mode :is(.cluster,#driving-hud){display:none!important}
+@media(hover:hover){
+ #game :is(#journey-controls,#traction-controls,.tools) button:not([aria-pressed=true]):hover{background:var(--ui-surface-hover);border-color:var(--ui-border)}
+}
+
+/* Status cards have a reserved lane. A changing river depth or a long tip
+   never participates in the positioning of the instruments or camera. */
+#game .bottom{
+ position:absolute;inset:auto calc(var(--right) + 352px) var(--foot) calc(var(--left) + 328px);
+ display:grid;place-items:center;gap:6px;z-index:4;margin:0;width:auto;max-width:none;pointer-events:none;text-shadow:none
+}
+#game .bottom :is(#quip,#ford-status,#recovery-status){
+ position:static;display:block;margin:0;width:fit-content;max-width:100%;overflow-y:auto;overscroll-behavior:contain;
+ max-height:74px;padding:10px 14px;background:var(--glass);border:var(--hair);border-radius:var(--ui-radius-card);
+ text-align:center;color:var(--ui-text);font:500 14px/1.4 Arial;letter-spacing:0;pointer-events:auto;text-wrap:pretty
+}
+#game .bottom #quip{border-color:transparent;max-width:min(100%,460px)}
+#game .bottom .trail-status{display:flex;justify-content:center;gap:6px;max-width:100%}
+#game .bottom :is(#recovery-status,#ford-status){font-size:13px;color:var(--ui-focus);border-color:#f2a45f88}
+#game .bottom #quip[hidden],#game .bottom #recovery-status[hidden],#game .bottom #ford-status:empty,
+#game .bottom:has(#ford-status:not(:empty),#recovery-status:not([hidden])) #quip,
+#game .trail-status:has(#recovery-status[hidden]):has(#ford-status:empty){display:none}
+@media(min-width:701px) and (max-width:1060px) and (orientation:landscape) and (hover:hover) and (pointer:fine){
+ #game{--rim:16px;--dial:98px;--nav-width:222px;--map-width:134px}
+ #game .bottom{inset:var(--top) 176px auto 242px}
+ #game .brand small{display:none}
+ #game #journey-controls button{padding:0 7px}
+ #game .bottom :is(#quip,#ford-status,#recovery-status){font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #game .menu-open .tools-options,#game #traction-controls:not([hidden]),#game .trail-status:not(:has(#recovery-status[hidden]):has(#ford-status:empty)){animation:menu-arrive var(--ui-motion-panel) var(--ui-ease)}
+}
+
+/* Touch layouts use two independent thumb zones. The camera measures only
+   #driving-view-window at resize, including when an optional tray is closed. */
 @media(any-pointer:coarse),(max-width:1050px) and (orientation:portrait),(max-width:700px){
- #recovery-status{position:absolute;top:calc(100% + 8px);bottom:auto;left:0;right:0;max-height:var(--status-height);overflow-y:auto;pointer-events:auto;overscroll-behavior:contain}
- #ford-status{position:absolute;bottom:calc(100% + 8px);left:0;right:0;max-height:var(--status-height);overflow-y:auto;background:#172d32eb;border-radius:8px;padding:6px 8px;pointer-events:auto;overscroll-behavior:contain}
+ #game{
+  --rim:14px;--top:max(12px,env(safe-area-inset-top));--foot:max(16px,env(safe-area-inset-bottom));--touch-bottom:var(--foot);
+  --map-width:108px;--map-top:calc(var(--top) + 54px);--nav-y:var(--top);--nav-width:234px;
+  --dial:86px;--dial-text:10px;--dash-y:calc(var(--top) + 72px);--stick-size:142px;--knob-size:58px;--ebrake-size:94px;
+  --notice-top:calc(var(--map-top) + var(--map-width) + 8px);
+ }
+ #game .topbar{left:auto}
+ #game .brand,#game .destination #trail-tip,#game .bottom #quip[data-mobile=quiet]{display:none}
+ #game .tools{gap:6px}
+ #game .tools #hud-menu{padding:0 10px;font-size:12px;gap:6px}
+ #game .map-expand{right:0;bottom:0;width:20px;height:20px}
+ #game .map-expand svg{width:13px;height:13px}
+ #game .destination .waypoint-guide{padding:8px 10px;gap:9px}
+ #game #waypoint-arrow{width:34px;height:34px}
+ #game #waypoint-arrow svg{width:19px;height:19px}
+ #game #waypoint-distance{font-size:17px}
+ #game #journey-progress{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ #game #journey-progress{font-size:10px}
+ #game #waypoint-name{font-size:13px;line-height:1.12}
+ .cluster{top:var(--dash-y);bottom:auto}
+ .cluster::before{inset-block:9%}
+ .instrument-strip{width:105px;margin-left:7px;gap:4px}
+ #surface{font-size:9px}
+ #rpm{font-size:15px}
+ .grip{padding:0 8px}
+ .grip svg{width:22px}
+ .drive-stats{gap:4px}
+ #cruise-state{font-size:8px}
+ #game[data-touch-mode=pedals]{--ebrake-size:124px}
+ #game .touch-controls{
+  position:absolute;display:flex;justify-content:space-between;align-items:flex-end;gap:0;inset:auto var(--right) var(--foot) var(--left);
+  height:var(--stick-size);z-index:6;pointer-events:none
+ }
+ #game #joystick{
+  pointer-events:auto;background:radial-gradient(circle,#10262b44 22%,#10262b9c 54%,#10262bc4 70%);
+  border:1px solid #fff2dc85;box-shadow:inset 0 0 0 4px #10262b45,var(--lift)
+ }
+ #game #joystick.is-active{border-color:var(--ui-accent);box-shadow:inset 0 0 0 4px #f2a45f32}
+ #game #joystick-knob{background:radial-gradient(circle at 50% 28%,var(--ui-focus),var(--ui-accent) 75%);border:1px solid #fff2dc99;box-shadow:0 3px 12px #07171e70,inset 0 0 0 4px #f2a45f66}
+ #game #joystick-knob span{border:0;border-radius:0;width:17px;height:17px;background:radial-gradient(circle,#142b3088 1px,transparent 1.6px) center/6px 6px}
+ #game #joystick .stick-direction{color:var(--ui-text)}
+ #game .touch-controls #ebrake{pointer-events:auto;margin:0;background:var(--glass);border:1px solid #f0c39aaa}
+ #game .touch-controls #ebrake.is-active{background:var(--ui-accent);color:var(--ui-ink)}
+ #game #traction-controls{width:min(364px,100vw - var(--left) - var(--right));gap:4px}
+ #game #traction-controls [role=group]{gap:3px}
+ #game #traction-controls button{padding:0 6px;font-size:12px}
+ #game #traction-controls :is(#center-lock,#recover){flex:1}
+ #game #traction-controls #recover{min-width:0;font-size:12px}
+ #game #journey-controls button{font-size:12px;padding:0 9px}
+ #game .bottom{inset:var(--notice-top) var(--right) auto var(--left);width:auto;max-height:52px;gap:0;align-items:start}
+ #game .bottom :is(#quip,#ford-status,#recovery-status){font-size:12px;line-height:1.35;padding:8px 12px;max-height:52px}
+ #game #trail-tip-chip:not([hidden]){
+  position:absolute;top:calc(100% + 8px);right:0;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;
+  padding:0 10px;pointer-events:auto;white-space:nowrap;border:1px solid #f2a45fb0;border-radius:var(--ui-radius-control);
+  background:var(--glass);color:var(--ui-focus);font:600 12px Arial
+ }
+ #game:has(#recovery-status:not([hidden]),#ford-status:not(:empty)) #trail-tip-chip{display:none}
+ #game #driving-view-window{display:block;position:absolute;visibility:hidden;pointer-events:none}
+ #game .unstuck-help{top:var(--notice-top);padding:12px;max-height:calc(100dvh - var(--notice-top) - var(--foot) - var(--stick-size) - 80px);overflow-y:auto;z-index:7}
+ #game .unstuck-help strong{font-size:15px}
+ #game .unstuck-help p{font-size:12px;line-height:1.25}
+ #game .unstuck-help button{min-height:44px}
+ #game:has(.unstuck-help:not([hidden])) .bottom{display:none}
 }
-@media(max-width:1050px) and (orientation:portrait){
- #game{--advice-top:calc(var(--map-top) + var(--map-height) + 12px)}
- #driving-view-window{display:block;left:var(--hud-edge);right:var(--hud-edge);top:calc(var(--advice-top) + var(--advice-height) + 12px);bottom:calc(var(--touch-bottom) + var(--stick-size) + 12px + 44px + 8px + var(--status-height) + 12px)}
- .destination .trail-tip{top:var(--advice-top);max-height:var(--advice-height)}
- .bottom #quip{top:calc(var(--map-top) + var(--map-height) + 12px);max-height:var(--advice-height);overflow-y:auto;pointer-events:auto;overscroll-behavior:contain}
- #game:not(.camp-resting):not(.camp-placing) .driving-hud .drive-range{position:relative;inset:auto}
- #recovery-status{top:auto;bottom:calc(100% + 8px)}
- .driving-hud #ford-status{bottom:calc(100% + 8px);left:auto;right:0;width:100%;font-size:10px}
- .driving-hud:has(#recovery-status:not([hidden])):has(#ford-status:not(:empty)) #recovery-status{right:calc(50% + 4px)}
- .driving-hud:has(#recovery-status:not([hidden])) #ford-status{width:calc(50% - 4px)}
-}
-@media(max-width:700px) and (orientation:portrait){
- #game{--advice-top:calc(var(--map-top) + 54px);--advice-height:clamp(100px,calc(100dvh - 520px),168px)}
- .bottom #quip{max-height:calc(var(--advice-height) - var(--map-height) + 42px)}
+@media(max-width:1050px) and (orientation:portrait),(orientation:portrait) and (any-pointer:coarse){
+ #game{--map-width:96px;--nav-width:min(242px,100vw - var(--left) - var(--right) - 142px);--stick-size:clamp(108px,35vw,154px);--thumb-height:var(--stick-size);--ebrake-size:clamp(78px,23vw,106px)}
+ #game.has-trail-tip:not(:has(#recovery-status:not([hidden]),#ford-status:not(:empty))) .bottom{right:calc(var(--right) + 112px)}
+ #game #driving-view-window{inset:calc(var(--notice-top) + 60px) var(--right) calc(var(--foot) + var(--thumb-height) + 72px) var(--left)}
+ #game #traction-controls{bottom:calc(var(--foot) + var(--thumb-height) + 9px);right:50%;transform:translateX(50%)}
+ #game:not(.camp-resting) #journey-controls{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;
+  left:calc(var(--left) + var(--stick-size) + 6px);right:calc(var(--right) + var(--ebrake-size) + 6px);
+  padding:0;max-width:156px;margin:auto;bottom:calc(var(--foot) + 1px);border:0;background:none;box-shadow:none
+ }
+ #game #journey-controls :is(#journey-plan,#hood-camera,#drive-tools){border:var(--hair);background:var(--glass);padding:0;gap:5px;min-width:44px}
+ #game #journey-controls #drive-tools{grid-column:1/-1;grid-row:1}
+ #game #journey-controls :is(#journey-plan,#hood-camera) span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ #game[data-touch-mode=pedals]{--thumb-height:max(136px,var(--stick-size));--ebrake-size:118px;--stick-size:clamp(112px,32vw,144px)}
+ @media(max-width:419px){
+  #game{--rim:10px;--top:max(9px,env(safe-area-inset-top));--dial:78px;--dash-y:calc(var(--top) + 73px)}
+  #game .tools #hud-menu{padding:0;min-width:44px}
+  #game #hud-menu span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #game{--nav-width:calc(100vw - var(--left) - var(--right) - 103px)}
+ }
+ @media(max-width:359px){
+  #game{--rim:7px;--knob-size:44px;--map-width:80px;--dial:68px;--dial-text:9px;--dash-y:calc(var(--top) + 66px)}
+  #game .instrument-strip{width:94px;gap:3px}
+  #game #journey-progress{font-size:8px}
+  #game #waypoint-name{font-size:11px}
+  #game .grip{padding:0 5px}
+  #game .grip svg{width:18px}
+  #game[data-touch-mode=pedals]{--stick-size:100px;--ebrake-size:98px}
+  #game[data-touch-mode=pedals] .touch-controls #ebrake{gap:2px;padding:4px}
+  #game[data-touch-mode=pedals] .touch-controls #ebrake span{display:none}
+ }
 }
 @media(orientation:landscape){
  @media(any-pointer:coarse),(max-width:700px){
-  #game{--advice-width:278px}
-  #driving-view-window{display:block;left:calc(max(var(--advice-width),var(--stick-size)) + max(var(--hud-edge),env(safe-area-inset-left)) + 16px);right:calc(max(var(--map-width),var(--ebrake-size)) + max(var(--hud-edge),env(safe-area-inset-right)) + 16px);top:80px;bottom:calc(var(--touch-bottom) + 44px + 8px + var(--status-height) + 12px)}
-  .destination{width:var(--advice-width);max-width:var(--advice-width)}
-  .destination .trail-tip{width:100%;max-width:100%;max-height:calc(100dvh - 200px)}
-  .bottom{top:14px;bottom:auto;left:108px;right:auto;width:88px;max-width:88px}
-  .bottom #quip{position:fixed;left:var(--hud-edge);top:calc(100dvh - var(--stick-size) - var(--touch-bottom) - 104px);width:var(--advice-width);max-width:var(--advice-width);max-height:88px;overflow:auto;font-size:11px;background:#172d32dd;padding:8px;border-radius:8px;pointer-events:auto}
-  .has-trail-tip .bottom #quip{display:none}
-  .speed small{max-width:54px;white-space:normal}
-  .desktop-help{display:none}
-  @media(max-height:600px){
-   #game{--advice-width:250px}
-   #driving-view-window{top:72px;bottom:calc(var(--touch-bottom) + 44px + 8px + 44px + 8px + var(--status-height) + 12px)}
-   #game:not(.camp-resting):not(.camp-placing) .driving-hud .drive-range{position:relative;inset:auto}
-   #recovery-status{top:auto;bottom:calc(100% + 60px)}
-   .driving-hud:has(#recovery-status:not([hidden])):has(#ford-status:not(:empty)) #recovery-status{right:calc(50% + 4px)}
-   .driving-hud:has(#recovery-status:not([hidden])) #ford-status{left:calc(50% + 4px)}
-   .destination .trail-tip{max-height:calc(100dvh - 170px)}
+  #game{--map-width:128px;--nav-width:230px;--notice-top:var(--top);--stick-size:clamp(110px,18vw,162px)}
+  #game #driving-view-window{inset:calc(var(--top) + 70px) calc(var(--right) + 212px) calc(var(--foot) + 128px) calc(var(--left) + 242px)}
+  #game .bottom{left:calc(var(--left) + var(--nav-width) + 10px);right:calc(var(--right) + 155px)}
+  #game:not(.camp-resting) #journey-controls,#game #traction-controls{left:50%;right:auto;transform:translateX(-50%)}
+  #game #traction-controls{bottom:calc(var(--foot) + 62px)}
+  #game .unstuck-help{top:calc(var(--top) + 8px);max-height:calc(100dvh - var(--top) - var(--foot) - 146px)}
+  @media(max-height:540px){
+   #game{--rim:10px;--foot:max(10px,env(safe-area-inset-bottom));--top:max(9px,env(safe-area-inset-top));--map-width:88px;--nav-width:201px;--stick-size:124px;--knob-size:50px;--ebrake-size:84px;--dial:72px;--dial-text:9px;--dash-y:calc(var(--top) + 65px)}
+   #game #driving-view-window{inset:calc(var(--top) + 62px) calc(var(--right) + min(185px,24vw)) calc(var(--foot) + 62px) calc(var(--left) + 220px)}
+   #game .bottom{right:calc(var(--right) + 108px)}
+   #game .tools #hud-menu{padding:0;min-width:44px}
+   #game #hud-menu span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+   #game #journey-progress{font-size:8px}
+   #game #waypoint-name{font-size:11px}
+   #game .instrument-strip{width:100px}
+   /* Replace the two secondary actions in place on short screens.
+      Keep a clear lane between steering and the optional brake pedals. */
+   #game:not(.camp-resting) #driving-hud{
+    display:flex;position:absolute;align-items:center;justify-content:center;gap:5px;z-index:6;pointer-events:none;
+    inset:auto calc(var(--right) + 130px) var(--foot) calc(var(--left) + var(--stick-size) + 6px)
+   }
+   #game:not(.camp-resting) #journey-controls,#game #traction-controls{position:static;transform:none;min-width:0;flex:none}
+   #game #traction-controls{flex:0 1 342px}
+   #game #journey-controls:has(#drive-tools[aria-expanded=true]) :is(#journey-plan,#hood-camera,#drive-tools span){display:none}
+   #game #journey-controls #drive-tools[aria-expanded=true]{padding:0}
+   #game #trail-tip-chip:not([hidden]){top:calc(100% + 4px);padding:0 8px}
+   #game[data-touch-mode=pedals] #trail-tip-chip:not([hidden]){right:calc(100% + 8px);top:4px}
+   #game .unstuck-help{width:min(340px,100vw - var(--left) - var(--right) - 240px)}
+   @media(max-width:690px){
+    #game{--stick-size:100px;--knob-size:44px;--nav-width:186px;--dial:65px;--map-width:76px}
+    #game #journey-controls button{padding:0 6px;font-size:11px}
+    #game #journey-controls #journey-plan svg{display:none}
+    #game #traction-controls button,#game #traction-controls #recover{font:600 10px/1.15 Arial;padding:0 3px;white-space:normal}
+    #game #traction-controls [role=group] button{min-width:44px}
+    #game #waypoint-name{font-size:10px}
+    #game .destination .waypoint-guide{padding:6px 8px}
+    #game .grip{padding:0 5px}
+    #game .grip svg{width:18px}
+   }
   }
  }
 }

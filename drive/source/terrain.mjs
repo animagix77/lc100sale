@@ -114,9 +114,28 @@ export function surfaceAt(x,z){
  return {compaction:coastalCompaction,wornRut:beachRuts(x,z)*(1-entryBlend)+coastalWornRuts(x,z)*entryBlend,canyonRock:rock,canyonRiver:rock>0?canyonRiverProfile(x,z).wet*rock:0,riverApproach:approach,biome:inland>.5?r.biome:d>35?'dunes':'beach',snow,mud,grass,trail:1-smooth(4,10,r.distance),volcanic:Math.max(volcanic,smooth(235,165,Math.hypot(x-VOLCANO.x,z-VOLCANO.z))),river,puddle:Math.max(puddleDampness(x,z),mud*(1-smooth(2,5,r.distance))*smooth(.48,.75,noise(r.x*.13,r.z*.13)))*(1-firm),soft:coastalCompaction*.12+(1-coastalCompaction)*(1-firm)*(r.branch? .45:1)*(1-entryTrail(x,z).blend*.45)*(sand*(1-inland)+inland*(w.dunes*.8+w.beach*.2+grass*.15+snow*(.40+.27*smooth(3,10,r.distance))+mud*(.30+.38*smooth(3,10,r.distance))+river*.12)),grip:1-snow*.07-mud*.31-river*.13};
 }
 export const softnessAt=(x,z)=>surfaceAt(x,z).soft;
+// Cohesion in damp beach sand helps the packed entry line. Clay on the
+// shoulders loosens much more readily than the worn mountain track.
+export function rainSoftness(surface,saturation=0){
+ if(!saturation)return surface.soft;
+ const clay=surface.mud+surface.grass*.3;
+ const sand=surface.biome==='beach'||surface.biome==='dunes';
+ return clamp(surface.soft*(1+saturation*(clay*(.20-.12*surface.trail)-(sand?.09:0))),0,1);
+}
 // Sparse half-metre deformation field, shared across tile edges and the physics collider.
+// The loaded expedition shares one moving weather front. The exposed soil
+// stays damp after the faster standing-water reservoir has drained. Exact
+// exponential response keeps rainfall independent of display refresh rate.
 export class SandField{
- constructor(){this.ruts=new Map();this.dirty=new Set();this.stamps=0;this.deepest=0;this.clock=0}
+ constructor(){this.ruts=new Map();this.dirty=new Set();this.stamps=0;this.deepest=0;this.clock=0;this.resetWeather()}
+ resetWeather(){this.saturation=0;this.runoff=0}
+ weatherStep(dt,rain=0){
+  if(!Number.isFinite(dt)||dt<=0)return;
+  const intensity=Number.isFinite(rain)?clamp(rain,0,1):0;
+  const soak=1-(1-intensity)**2;
+  this.saturation+=(soak-this.saturation)*-Math.expm1(-dt/(soak>this.saturation?4.5:85));
+  this.runoff+=(intensity-this.runoff)*-Math.expm1(-dt/(intensity>this.runoff?12:27));
+ }
  gridOffset(i,j){return this.ruts.get(`${i},${j}`)?.depth||0}
  atGrid(i,j){return baseHeight(i*.5,j*.5)+this.gridOffset(i,j)}
  height(x,z){const gx=x*2,gz=z*2,i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j;return (this.atGrid(i,j)*(1-u)+this.atGrid(i+1,j)*u)*(1-v)+(this.atGrid(i,j+1)*(1-u)+this.atGrid(i+1,j+1)*u)*v}
@@ -138,7 +157,7 @@ export class SandField{
  if(material.biome==='beach'&&x-shore(z)<35&&material.snow<.1&&material.mud<.1&&material.river<.1&&material.volcanic<.1){
   this.stampSand(x,z,load,travel,slip,heading,material);this.trim();return;
  }
- const ix=Math.round(x*2),iz=Math.round(z*2),surface=material,soft=surface.soft;for(let j=iz-2;j<=iz+2;j++)for(let i=ix-2;i<=ix+2;i++){const r=Math.hypot(i*.5-x,j*.5-z);if(r>1.0)continue;const key=`${i},${j}`,old=this.ruts.get(key)?.depth||0;const energy=clamp(travel/.17,.1,2.5),dig=1+soft*Math.min(3,slip)*.50;
+ const ix=Math.round(x*2),iz=Math.round(z*2),surface=material,soft=rainSoftness(surface,this.saturation);for(let j=iz-2;j<=iz+2;j++)for(let i=ix-2;i<=ix+2;i++){const r=Math.hypot(i*.5-x,j*.5-z);if(r>1.0)continue;const key=`${i},${j}`,old=this.ruts.get(key)?.depth||0;const energy=clamp(travel/.17,.1,2.5),dig=1+soft*Math.min(3,slip)*.50;
  const depression=-.025*(1+surface.snow*.9+surface.mud*.7)*(.35+soft)*clamp(load,.25,1.7)*energy*dig*Math.exp(-r*r/.16);
  const berm=r>.44?.010*(1+surface.snow*2.0)*energy*soft*Math.exp(-Math.pow((r-.76)/.19,2)):0;
  // Rolling compacts a shallow track; sustained wheelspin can excavate a deep hole.
@@ -157,7 +176,7 @@ export class SandField{
   // Firm beach still yields to a 2.5-tonne truck. Deformation is independent
   // of drivetrain softness, so readable ruts do not add artificial drag.
   const exposed=Math.max(smooth(4,15,x-shore(z)),(material.beachDry||0)*(material.island||0)),spin=smooth(.35,2,slip),energy=clamp(travel/.17,.1,2.5),pressure=clamp(load,.25,1.7);
-  const compact=material.compaction||0,soft=material.soft;
+  const compact=material.compaction||0,soft=rainSoftness(material,this.saturation);
   const cut=(.036+.030*soft)*exposed*pressure*energy*(1+soft*Math.min(3,slip)*.5)*(1-compact*.58);
   const rollingCap=.14+.14*soft;
   const looseCap=(rollingCap*(1-compact)+(.035+.025*soft)*compact+((.04+.52*soft)*(1-compact)+.028*compact)*spin)*(.35+.65*exposed),rimCap=(.085+.075*soft+.055*spin)*exposed*(1-compact*.68);

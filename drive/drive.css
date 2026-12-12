@@ -140,3 +140,5 @@ lc-loading-quip {
 @media (max-width: 420px) {
  #loading lc-loading-quip, .intro-launch lc-loading-quip { min-height: 4.35em; }
 }
+/* The embedded trail preview keeps the fully prepared intro behind the scene. */
+html.showcase #game > :not(#view),html.showcase #drive-intro,html.showcase #drive-intro::backdrop{visibility:hidden!important;opacity:0!important}

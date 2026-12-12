@@ -4,13 +4,17 @@ import {clamp,smooth} from './terrain.mjs';
 export const RANGES={HI:{name:'4HI',maxSpeed:22.352,cruise:3.55,force:2550,reverse:2.4},LO:{name:'4LO',maxSpeed:3.15,cruise:1.45,force:4900,reverse:1.7}};
 // Angular tyre dynamics: motor torque accelerates the wheel; ground reaction consumes torque.
 // An implicit contact spring avoids oscillation at the 120 Hz physics step.
-function tyreResponse(w,{dt,roadSpeed,driveForce,load,soft,depth,contact,brake,handbrake=false,tractionControl=false,throttle=0,grip=1}){
- const radius=VEHICLE_SETUP.rollingRadius,inertia=18,sink=smooth(.24,.78,depth),mu=(1.12-.40*soft)*(1-.50*sink)*grip,cap=contact?Math.max(0,load)*mu:0;
+function tyreResponse(w,{dt,roadSpeed,driveForce,load,sideForce=0,soft,depth,contact,brake,handbrake=false,tractionControl=false,throttle=0,grip=1}){
+ const radius=VEHICLE_SETUP.rollingRadius,inertia=18,sink=smooth(.24,.78,depth),mu=(1.12-.40*soft)*(1-.50*sink)*grip;
  // Service braking belongs to Rapier's contact impulse, not the engine-force
  // channel. Keep grounded tread near rolling speed (bounded ABS slip), while
  // airborne wheels spin down without inventing chassis grip.
  if(brake&&!handbrake){const amount=clamp(Number(brake),0,1),target=contact?roadSpeed/radius*(1-.08*amount):0;
   return {force:0,omega:clamp(w.omega+(target-w.omega)*(1-Math.exp(-dt*30*amount)),-70,70),sink};}
+ // Combined grip circle. Bound the previous step's lateral estimate at 90%
+ // so one sharp rock impulse cannot cut all driving torque on the next step.
+ const budget=contact?Math.max(0,load)*mu:0,side=Math.min(Math.abs(sideForce),.9*budget);
+ const cap=Math.sqrt(budget*budget-side*side);
  // Loose soil and wet low-grip contacts shear under throttle in either direction.
  // Rotation follows applied torque and contact resistance, not chassis speed.
  const loose=clamp(soft+Math.max(0,1-grip)*1.6,0,1);

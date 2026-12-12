@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {breezeOffset, foliagePhase} from './foliage-breeze.mjs';
 import {grassWindStrength} from './coastal-wind.mjs';
 import {baseHeight} from './terrain.mjs';
+import {SCENIC_STOPS} from './expedition-details.mjs';
 import {inRoadsideClearing} from './roadside-spots.mjs';
 import {ISLANDS,COASTAL_CAMP,BARGE_SITE,islandProfile,coastalRouteDistance} from './coastal-islands.mjs';
 import {applyStoneSurface,groundNormal} from './ground-materials.mjs';
@@ -92,7 +93,7 @@ export function islandPalmCrownGeometry({mobile=false}={}){
   const point=t=>[root[0]+dx*length*t-dz*curve*t*t,root[1]+lift*Math.sin(t*Math.PI*.75)-droop*t*t,root[2]+dz*length*t+dx*curve*t*t];
   const rachis=Array.from({length:mobile?6:8},(_,i)=>point(i/(mobile?5:7)));
   parts.push(strip(rachis,rachis.map((_,i)=>.048*(1-i/rachis.length)),'#9a9654',{fold:.65,flex:.22}));
-  const pairs=(mobile?11:15)-(tier>.69?2:0),tone=greens[Math.floor(tier*greens.length)];
+  const pairs=(mobile?10:15)-(tier>.69?2:0),tone=greens[Math.floor(tier*greens.length)];
   for(let j=0;j<pairs;j++){
    for(const side of [-1,1]){
     const t=.095+(j+(side>0?.15:0))/(pairs-.80)*.865,along=t*(rachis.length-1),k=Math.floor(along);
@@ -108,6 +109,12 @@ export function islandPalmCrownGeometry({mobile=false}={}){
   parts.push(coastalLeaf(rachis.at(-1),Math.cos(terminal),Math.sin(terminal),.28,{
    width:.049,profile:pinnaProfile,arch:.015,drop:.13,hook:.015,twist:.2,baseFlex:.22,flex:.32
   },tone));
+ }
+ // A few spent fronds hang under the living canopy. Reuse mobile
+ // triangles from the edge-on leaflets to keep the same draw budget.
+ for(let i=0;i<(mobile?3:5);i++){
+  const a=i*2.399+.8,dx=Math.cos(a),dz=Math.sin(a),end=4.88+rand(i+11)*.96;
+  parts.push(strip([root,[.85+.61*dx,7.03,.19+.61*dz],[.85+.92*dx,6.13,.19+.92*dz],[.85+.81*dx,end,.19+.81*dz]],[.03,.22,.17,.005],i%2?'#9f7943':'#6d5535',{fold:.42,flex:.21}));
  }
  // Spear leaves, coconut stems and a few old fibres give the crown a readable heart.
  for(let i=0;i<3;i++){const a=i*2.6,dx=Math.cos(a),dz=Math.sin(a);parts.push(strip([root,[root[0]+dx*.18,7.85,root[2]+dz*.18],[root[0]+dx*.55,8.58,root[2]+dz*.55]],[.045,.09,.003],'#8d9e51',{flex:.2}));}
@@ -141,6 +148,8 @@ function islandGrassGeometry(mobile){
   const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),root=.03+rand(i,8)*.12,h=.30+rand(i,9)*.43,reach=.17+rand(i,10)*.32;
   parts.push(strip([[dx*root,0,dz*root],[dx*(root+reach*.25),h*.6,dz*(root+reach*.25)],[dx*(root+reach*.67),h,dz*(root+reach*.67)],[dx*(root+reach),h*.83,dz*(root+reach)]],[.018,.029,.020,.001],['#b6a06a','#a9955e','#8a945a','#c5b67d'][i%4],{fold:.32,flex:.22}));
  }
+ // A tilted flowering stalk breaks up the blunt tussock silhouette.
+ parts.push(strip([[0,0,0],[.07,.67,.04],[.14,.88,.12]],[.007,.035,.002],'#d5b067',{fold:.25,flex:.24}));
  return combine(parts,{flex:true});
 }
 function islandRockGeometry(){
@@ -235,7 +244,12 @@ export function islandBargeGeometry(){
  return {hull:combine(hull),detail:combine(detail),cabin:{winBottom,winTop,width,depth}};
 }
 
+// A fully weighted island already has the same height used by the
+// collision terrain. The outer blend still needs the mainland sample.
+const plantedHeight=(x,z,profile)=>profile.influence===1?profile.height:baseHeight(x,z);
+const islandStops=SCENIC_STOPS.filter(stop=>stop.coast);
 function placementClear(x,z,radius,{soft=false}={}){
+ for(const stop of islandStops)if((x-stop.x)**2+(z-stop.z)**2<(5+radius)**2)return false;
  if(inRoadsideClearing(x,z,radius))return false;
  if(Math.hypot(x-COASTAL_CAMP.x,z-COASTAL_CAMP.z)<COASTAL_CAMP.radius+8+radius)return false;
  if(coastalRouteDistance(x,z)<(soft?4.6:9)+radius)return false;
@@ -293,19 +307,23 @@ export class IslandScenery{
   // cells, geometry uploads or collision layouts are regenerated mid-route.
   for(let attempt=0;attempt<7000&&this.trunks.count<palmTarget;attempt++){
    const island=ISLANDS[attempt%ISLANDS.length],seed=attempt+1800,angle=rand(seed,1)*Math.PI*2,radius=Math.sqrt(rand(seed,2))*.87;
-   const x=island.x+Math.cos(angle)*island.rx*radius,z=island.z+Math.sin(angle)*island.rz*radius,profile=islandProfile(x,z),y=baseHeight(x,z),scale=.78+rand(seed,3)*.56;
+   const x=island.x+Math.cos(angle)*island.rx*radius,z=island.z+Math.sin(angle)*island.rz*radius,profile=islandProfile(x,z),y=plantedHeight(x,z,profile),scale=.78+rand(seed,3)*.56;
    if(y<1.10||profile.land<.6||profile.rock>.32||!placementClear(x,z,2.2)||this.placements.some(p=>p.kind==='palm'&&Math.hypot(p.x-x,p.z-z)<5.4))continue;
    const slope=Math.hypot(baseHeight(x+.5,z)-baseHeight(x-.5,z),baseHeight(x,z+.5)-baseHeight(x,z-.5));if(slope>.52)continue;
-   // Mature groves mix several heights; leaning trunks generally follow sea wind.
-   const yaw=-1.0+(rand(seed,4)-.5)*1.8,sy=scale*(.94+rand(seed,5)*.17),tint=rand(seed,6)>.7?'#e4d4aa':'#f2eee0';
-   this._add(this.trunks,{x,z,y:y-.08,yaw,sx:scale,sy,kind:'palm',tint});
-   // The canopy has its own opening angle and heading. Both transforms meet
-   // at the same point at the top of the curved trunk.
-   const spread=.90+rand(seed,7)*.34,crownScale=spread*scale,crownHeight=sy*(.84+rand(seed,9)*.32),crownYaw=rand(seed,8)*Math.PI*2;
-   const crownOffset=(turn,size)=>[(.85*Math.cos(turn)+.19*Math.sin(turn))*size,(.19*Math.cos(turn)-.85*Math.sin(turn))*size];
-   const [tx,tz]=crownOffset(yaw,scale),[cx,cz]=crownOffset(crownYaw,crownScale);
+   // Short recruits, wind-swept shoreline trees and sheltered standards
+   // use the same trunk mesh. Limit lean near the trail and camp clearance.
+   const age=rand(seed,17),young=age<.22,windward=radius>.62;
+   const yaw=-1.0+(rand(seed,4)-.5)*2.3,sy=scale*(young?.55+age:age>.78?1.21:.87+rand(seed,5)*.23);
+   const lean=placementClear(x,z,4.6)?(windward?-.21:-.07)+(rand(seed,23)-.5)*.23:0;
+   const tint=rand(seed,6)>.7?'#e4d4aa':'#f2eee0';
+   this._add(this.trunks,{x,z,y:y-.08,yaw,bank:lean,sx:scale,sy,kind:'palm',tint});
+   const top=new THREE.Vector3(.85,7.18,.19).applyMatrix4(this.dummy.matrix);
+   const spread=(young?.73:.86)+rand(seed,7)*.48,crownScale=spread*scale;
+   const crownHeight=(.8+sy*.2)*(.67+rand(seed,9)*.62),turn=rand(seed,8)*Math.PI*2;
+   const cx=(.85*Math.cos(turn)+.19*Math.sin(turn))*crownScale,cz=(.19*Math.cos(turn)-.85*Math.sin(turn))*crownScale;
    this.placements[this.placements.length-1].crownSpread=spread;
-   this._add(this.crowns,{x:x+tx-cx,z:z+tz-cz,y:y-.08+7.18*(sy-crownHeight),yaw:crownYaw,sx:crownScale,sy:crownHeight,tint});
+   const leafTint=young?'#b8ed91':windward?'#ffda84':rand(seed,27)>.46?'#c6e6b8':'#ecf4cd';
+   this._add(this.crowns,{x:top.x-cx,z:top.z-cz,y:top.y-7.18*crownHeight,yaw:turn,sx:crownScale,sy:crownHeight,tint:leafTint});
   }
   const palms=this.placements.filter(p=>p.kind==='palm');
   for(let attempt=0;attempt<3400&&(this.rocks.count<this.rocks.instanceMatrix.count||this.logs.count<this.logs.instanceMatrix.count);attempt++){
@@ -313,7 +331,7 @@ export class IslandScenery{
    // Several size classes and partly submerged skirts break the island outline.
    const cluster=Math.floor(attempt/5),island=ISLANDS[cluster%ISLANDS.length],seed=attempt+41000,anchor=cluster+42000,angle=rand(anchor,1)*Math.PI*2,radius=.72+rand(anchor,2)*.34;
    const satellite=attempt%5,spread=satellite===0?0:1.2+rand(seed,9)*3.7,bearing=rand(seed,10)*Math.PI*2;
-   const x=island.x+Math.cos(angle)*island.rx*radius+Math.cos(bearing)*spread,z=island.z+Math.sin(angle)*island.rz*radius+Math.sin(bearing)*spread,y=baseHeight(x,z),profile=islandProfile(x,z),log=attempt%11===0;
+   const x=island.x+Math.cos(angle)*island.rx*radius+Math.cos(bearing)*spread,z=island.z+Math.sin(angle)*island.rz*radius+Math.sin(bearing)*spread,profile=islandProfile(x,z),y=plantedHeight(x,z,profile),log=attempt%11===0;
    const scale=log?.65+rand(seed,4)*.50:satellite===0?2.2+rand(seed,4)*1.4:.48+rand(seed,4)*1.12,sz=log?scale:scale*(.75+rand(seed,6)*.60),footprint=log?scale*2.2:Math.max(scale*1.18,sz*.90);
    if(y<-.16||profile.influence<.9||!placementClear(x,z,log?scale*2.1:scale*1.1))continue;
    if(palms.some(p=>Math.hypot(p.x-x,p.z-z)<footprint+.90))continue;
@@ -326,7 +344,7 @@ export class IslandScenery{
   // deposits read as successive tides without covering the traversable sand.
   for(let attempt=0;attempt<7000&&this.wrack.count<this.wrack.instanceMatrix.count;attempt++){
    const island=ISLANDS[attempt%ISLANDS.length],seed=attempt+51000,angle=rand(seed,1)*Math.PI*2,radius=.72+rand(seed,2)*.42;
-   const x=island.x+Math.cos(angle)*island.rx*radius,z=island.z+Math.sin(angle)*island.rz*radius,y=baseHeight(x,z),profile=islandProfile(x,z);
+   const x=island.x+Math.cos(angle)*island.rx*radius,z=island.z+Math.sin(angle)*island.rz*radius,profile=islandProfile(x,z),y=plantedHeight(x,z,profile);
    if(y<.18||y>.82||profile.rock>.20||!placementClear(x,z,1.5,{soft:true}))continue;
    if(Math.sin(angle*7+island.x*.05)<-.4)continue;
    const dx=baseHeight(x+.4,z)-baseHeight(x-.4,z),dz=baseHeight(x,z+.4)-baseHeight(x,z-.4);
@@ -338,15 +356,24 @@ export class IslandScenery{
   // Populate soil around established outcrops, rather than letting dense tufts
   // grow through rock surfaces. The small exposed sand collar anchors each rock.
   const rocks=this.placements.filter(p=>p.kind==='rock');
+  const thickets=ISLANDS.map(()=>null);
   for(let attempt=0;attempt<14000&&(this.shrubs.count<shrubTarget||this.grass.count<grassTarget);attempt++){
    const island=ISLANDS[attempt%ISLANDS.length],seed=attempt+23000,angle=rand(seed,1)*Math.PI*2,radius=Math.sqrt(rand(seed,2))*.98;
-   const x=island.x+Math.cos(angle)*island.rx*radius,z=island.z+Math.sin(angle)*island.rz*radius,y=baseHeight(x,z),profile=islandProfile(x,z);
+   // Keep some open sand between pockets of broad leaves and salt grass.
+   const group=attempt%ISLANDS.length,anchor=thickets[group],grouped=anchor&&rand(seed,13)<.58;
+   const spacing=.63+rand(seed,14)*2.7;
+   const x=grouped?anchor.x+Math.cos(angle)*spacing:island.x+Math.cos(angle)*island.rx*radius;
+   const z=grouped?anchor.z+Math.sin(angle)*spacing:island.z+Math.sin(angle)*island.rz*radius;
+   const profile=islandProfile(x,z),y=plantedHeight(x,z,profile);
    if(y<.73||profile.land<.37||profile.rock>.28||profile.looseCut>.12||!placementClear(x,z,.75,{soft:true}))continue;
    const patch=Math.sin(x*.15+Math.sin(z*.07)*2)+Math.sin(z*.13+x*.04);if(patch<-.75)continue;
    if(rocks.some(p=>{const dx=x-p.x,dz=z-p.z,c=Math.cos(p.yaw),s=Math.sin(p.yaw);return ((dx*c-dz*s)/(p.sx*1.18+.65))**2+((dx*s+dz*c)/(p.sz*.90+.65))**2<1}))continue;
-   const shrub=attempt%3===0&&profile.land>.60&&this.shrubs.count<shrubTarget,mesh=shrub?this.shrubs:this.grass;
-   const scale=shrub?.65+rand(seed,8)*.90:.62+rand(seed,8)*.73;
-   this._add(mesh,{x,z,y:y-.035,yaw:rand(seed,5)*Math.PI*2,sx:scale,sy:scale*(.74+rand(seed,6)*.46),kind:shrub?'shrub':'grass',tint:rand(seed,7)>.72?'#c4b783':'#eff0cf'});
+   const shrub=rand(seed,15)<.39&&profile.land>.60&&this.shrubs.count<shrubTarget,mesh=shrub?this.shrubs:this.grass;
+   if(!grouped)thickets[group]={x,z};
+   const scale=shrub?.62+rand(seed,8)*1.04:.58+rand(seed,8)*.94;
+   const height=scale*(.55+rand(seed,6)*.89),sheltered=patch>.52;
+   const tint=sheltered?(shrub?'#b1e1bd':'#bed793'):rand(seed,7)>.56?'#dfb779':'#fff5b8';
+   this._add(mesh,{x,z,y:y-.035,yaw:rand(seed,5)*Math.PI*2,sx:scale,sy:height,sz:scale*(.69+rand(seed,16)*.45),kind:shrub?'shrub':'grass',tint});
   }
   Object.assign(this.stats,{palms:this.trunks.count,shrubs:this.shrubs.count,grass:this.grass.count,rocks:this.rocks.count,logs:this.logs.count,wrack:this.wrack.count});
  }

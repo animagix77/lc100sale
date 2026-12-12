@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {uniform,attribute,positionWorld,cameraPosition,vec3,float,sin,smoothstep,mix,color,mx_noise_float,normalize,transformNormalToView,dot,max,pow,reflect} from 'three/tsl';
-import {MUD_PUDDLES} from './mud-puddles.mjs';
+import {MUD_PUDDLES,puddleDrawdown} from './mud-puddles.mjs';
 import {baseHeight} from './terrain.mjs';
 
 // Clip the waterline against the exact half-metre triangles used by terrain and
@@ -34,7 +34,8 @@ export function buildPuddleGeometry(){
 export class MudPuddles{
  constructor(scene,{ocean,reduced=false}={}){
   this.origin=uniform(new THREE.Vector2());this.anchor=uniform(new THREE.Vector2());this.rain=uniform(0);this.clock=uniform(0);this.reduced=reduced;
-  const world=positionWorld.xz.add(this.origin),time=this.clock,depth=attribute('puddleDepth','float');
+  this.drawdown=uniform(0);
+  const world=positionWorld.xz.add(this.origin),time=this.clock,depth=attribute('puddleDepth','float').sub(this.drawdown);
   const noise=mx_noise_float(vec3(world.x.mul(7).add(time.mul(.25)),world.y.mul(7),float(8)));
   // Raindrop rings repeat in offset world cells and disturb normals only. Their
   // very small displacement cannot open holes in a centimetres-deep pool.
@@ -53,8 +54,9 @@ export class MudPuddles{
   this.mesh=new THREE.Mesh(buildPuddleGeometry(),material);this.mesh.name='rain-filled-trail-puddles';this.mesh.receiveShadow=true;this.mesh.renderOrder=2;this.mesh.frustumCulled=false;scene.add(this.mesh);
   this.stats={pools:MUD_PUDDLES.length,triangles:this.mesh.geometry.attributes.position.count/3};
  }
- update(p,origin,time,rain=0){
-  this.origin.value.set(origin.x,origin.z);this.anchor.value.set(p.x-origin.x,p.z-origin.z);this.clock.value=this.reduced?0:time;this.rain.value=this.reduced?0:Math.max(0,Math.min(1,rain));this.mesh.position.set(-origin.x,0,-origin.z);
+ update(p,origin,time,rain=0,runoff=1){
+  this.drawdown.value=puddleDrawdown(runoff);
+  this.origin.value.set(origin.x,origin.z);this.anchor.value.set(p.x-origin.x,p.z-origin.z);this.clock.value=this.reduced?0:time;this.rain.value=this.reduced?0:Math.max(0,Math.min(1,rain));this.mesh.position.set(-origin.x,-this.drawdown.value,-origin.z);
   this.mesh.visible=MUD_PUDDLES.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<84);
  }
  dispose(){this.mesh.removeFromParent();this.mesh.geometry.dispose();this.mesh.material.dispose();}

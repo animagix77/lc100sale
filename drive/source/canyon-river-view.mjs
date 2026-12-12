@@ -62,7 +62,7 @@ export class CanyonRiverView{
  }
  setGroundTextures(maps){
   if(!maps)return;
-  applyStoneSurface(this.rockMesh.material,maps,{scale:.45,strength:.03});
+  applyStoneSurface(this.rockMesh.material,maps,{scale:.45,strength:.03,stratified:true});
   const gravel=groundSurface(maps,'gravel',{scale:.6}),world=positionWorld.add(maps.origin);
   const level=float(35.1).sub(world.x.sub(665).mul(.007)),wet=float(1).sub(smoothstep(.12,1.2,world.y.sub(level)));
   const mat=this.bankMesh.material;mat.vertexColors=false;mat.colorNode=gravel.color.mul(mix(float(.95),float(.58),wet));mat.roughnessNode=mix(gravel.data.g.mul(.3).add(.65),float(.30),wet);mat.aoNode=mix(float(1),gravel.data.b,.4);mat.normalNode=groundNormal(gravel.data.r.mul(.045));mat.opacityNode=float(1).sub(smoothstep(.36,1,attribute('bankBlend','float').add(gravel.data.r.sub(.5).mul(.22))));mat.needsUpdate=true;
@@ -73,15 +73,16 @@ export class CanyonRiverView{
   // Keep the original closed 80-triangle rock and the same fitted instances.
   for(let i=0;i<position.count;i++){
    const x=position.getX(i),y=position.getY(i),z=position.getZ(i),n=1+Math.sin(x*7+y*4+z*9)*.075;
-   const ledge=Math.max(-.64,Math.min(.72,y))+.075*Math.sin(x*3.4+z*1.7);
-   position.setXYZ(i,(Math.sign(x)*Math.pow(Math.abs(x),.78)+y*.12)*n,ledge*n,(Math.sign(z)*Math.pow(Math.abs(z),.86)-y*.08)*n);
+   const ledge=Math.max(-.64,Math.min(.72,y))+.10*Math.sin(x*3.4+z*1.7);
+   const offset=ledge>.30?-.16:ledge<-.35?.12:0;
+   position.setXYZ(i,(Math.sign(x)*Math.pow(Math.abs(x),.68)+y*.12+offset)*n,ledge*n,(Math.sign(z)*Math.pow(Math.abs(z),.76)-y*.08-offset*.5)*n);
   }
   geo.computeVertexNormals();
   const mat=new THREE.MeshStandardNodeMaterial({color:'#747b70',roughness:.91});const strata=sin(positionLocal.y.mul(6).add(positionLocal.x.mul(.2))).mul(.05).add(.95);mat.colorNode=color('#747b70').mul(strata);
   const rocks=new THREE.InstancedMesh(geo,mat,this.rocks.length+200),d=new THREE.Object3D(),c=new THREE.Color();let n=0;
   for(const b of this.rocks){d.position.set(b.x,b.y,b.z);d.scale.set(b.sx,b.sy,b.sz);d.rotation.set(random(n+66)*.3,random(n+68)*6.28,random(n+71)*.35);d.updateMatrix();rocks.setMatrixAt(n,d.matrix);rocks.setColorAt(n++,c.set('#bfc7be').multiplyScalar(.64+random(n+5)*.30));}
   this.wallOutcrops=canyonWallOutcrops(geo,{limit:80});this.wallRockStart=n;
-  for(const outcrop of this.wallOutcrops){rocks.setMatrixAt(n,outcrop.matrix);rocks.setColorAt(n++,c.set('#aab1a4').multiplyScalar(.60+random(outcrop.cluster+701)*.17));}
+  for(const outcrop of this.wallOutcrops){rocks.setMatrixAt(n,outcrop.matrix);rocks.setColorAt(n++,c.set(outcrop.cluster%3?'#c29d7c':'#a29888').multiplyScalar(.69+random(outcrop.cluster+701)*.29));}
   for(let i=0;i<200-this.wallOutcrops.length;i++){const x=605+random(i+441)*343,r=canyonRiver(x),side=i%2?1:-1,z=r.z+side*r.halfWidth*(1.08+random(i+333)*.65),s=.10+random(i+451)*.24;d.position.set(x,baseHeight(x,z)+s*.2,z);d.scale.set(s*1.6,s*.7,s);d.rotation.set(0,random(i+532)*6.28,0);d.updateMatrix();rocks.setMatrixAt(n,d.matrix);rocks.setColorAt(n++,c.set('#bfc1b6').multiplyScalar(.65+random(i+451)*.3));}
   rocks.count=n;rocks.userData.worldCoordinates=true;rocks.castShadow=rocks.receiveShadow=true;this.group.add(rocks);this.rockMesh=rocks;this.resources.push(geo,mat);
  }
@@ -89,6 +90,7 @@ export class CanyonRiverView{
   const count=this.mobile?RAPIDS.mistMobile:RAPIDS.mistDesktop,geo=new THREE.PlaneGeometry(1,1);
   geo.setAttribute('mistAlpha',new THREE.InstancedBufferAttribute(new Float32Array(count),1));
   const mat=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide});
+  mat.forceSinglePass=true;
   const radial=float(1).sub(smoothstep(.08,.5,uv().sub(.5).length()));
   const billow=mx_noise_float(vec3(uv().x.mul(5).add(this.clock.mul(.065)),uv().y.mul(4),float(3))).mul(.24).add(.76);
   mat.colorNode=color('#c3d4d1');mat.opacityNode=radial.mul(radial).mul(billow).mul(attribute('mistAlpha','float'));
